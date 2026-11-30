@@ -91,19 +91,15 @@
                                         <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #000000; ">
                                             <div style="display: inline-block; font-size: 12px; font-family: Helvetica; color: var(--ge-adaptive-fg, #000000); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
                                                 <span style="font-size: 14px;">
-                                                    Клиентский слой
+                                                    Браузер
                                                 </span>
                                             </div>
                                         </div>
                                     </div>
                                 </foreignObject>
                                 <text x="240" y="61" fill="#000000" font-family="Helvetica" font-size="12px" text-anchor="middle" style="fill: var(--ge-adaptive-fg, #000000);">
-                                    <tspan x="240" y="61">
-                                        Клиентский
-                                    </tspan>
-                                    <tspan x="240" y="75">
-                                        слой
-                                    </tspan>
+                                    <tspan x="240" y="61">Браузер</tspan>
+                                    <tspan x="240" y="75"></tspan>
                                 </text>
                             </switch>
                         </g>
@@ -121,14 +117,14 @@
                                         <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #000000; ">
                                             <div style="display: inline-block; font-size: 12px; font-family: Helvetica; color: var(--ge-adaptive-fg, #000000); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
                                                 <span style="font-size: 14px;">
-                                                    Шлюз
+                                                    Nginx
                                                 </span>
                                             </div>
                                         </div>
                                     </div>
                                 </foreignObject>
                                 <text x="400" y="68" fill="#000000" font-family="Helvetica" font-size="12px" text-anchor="middle" style="fill: var(--ge-adaptive-fg, #000000);">
-                                    Шлюз
+                                    Nginx
                                 </text>
                             </switch>
                         </g>
