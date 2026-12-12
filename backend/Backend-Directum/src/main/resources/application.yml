@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: Backend-Directum
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:directum;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER:org.h2.Driver}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: false
+  h2:
+    console:
+      enabled: ${H2_CONSOLE_ENABLED:true}
+      path: /h2-console
+  mail:
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:1025}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SPRING_MAIL_AUTH:false}
+          starttls:
+            enable: ${SPRING_MAIL_STARTTLS:false}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:5173}
+  security:
+    jwt-secret: ${APP_JWT_SECRET:development-only-secret-key-change-in-production-0123456789}
+    access-token-minutes: ${APP_ACCESS_TOKEN_MINUTES:480}
+  mail:
+    enabled: ${APP_MAIL_ENABLED:false}
+    from: ${APP_MAIL_FROM:noreply@directum.local}
+    max-attempts: ${APP_MAIL_MAX_ATTEMPTS:3}
+    retry-delay-ms: ${APP_MAIL_RETRY_DELAY_MS:200}
+  webhook:
+    token: ${APP_WEBHOOK_TOKEN:demo-webhook-token}
+  retention:
+    default-days: ${APP_RETENTION_DAYS:30}
+  reminder:
+    days-before-end: ${APP_REMINDER_DAYS:2}
+  seed:
+    enabled: ${APP_SEED_ENABLED:true}
+  jobs:
+    reminder-cron: "${APP_JOB_REMINDER_CRON:0 0 9 * * *}"
+    expiry-cron: "${APP_JOB_EXPIRY_CRON:0 */15 * * * *}"
+    retention-cron: "${APP_JOB_RETENTION_CRON:0 30 2 * * *}"
+    auto-survey-cron: "${APP_JOB_AUTO_SURVEY_CRON:0 0 6 * * *}"
+
+logging:
+  level:
+    root: INFO
+    com.example.Backend.Directum: INFO

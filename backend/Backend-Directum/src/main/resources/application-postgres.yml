@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/directum}
+    username: ${SPRING_DATASOURCE_USERNAME:directum}
+    password: ${SPRING_DATASOURCE_PASSWORD:directum}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+  h2:
+    console:
+      enabled: false

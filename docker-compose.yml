@@ -1,0 +1,56 @@
+name: Directum(Surveys)
+
+services:
+  db:
+    image: postgres:16-alpine
+    
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: directum
+      POSTGRES_USER: directum
+      POSTGRES_PASSWORD: directum
+    volumes:
+      - directum-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U directum -d directum"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend/Backend-Directum
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/directum
+      SPRING_DATASOURCE_DRIVER: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: directum
+      SPRING_DATASOURCE_PASSWORD: directum
+      H2_CONSOLE_ENABLED: "false"
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-development-only-secret-key-change-in-production-0123456789}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8081}
+      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-false}
+      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "8081:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  directum-db:
