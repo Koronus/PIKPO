@@ -18,6 +18,7 @@
 		<jjwt.version>0.12.6</jjwt.version>
 		<poi.version>5.4.1</poi.version>
 		<openpdf.version>2.0.3</openpdf.version>
+		<greenmail.version>2.1.17</greenmail.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -105,6 +106,13 @@
 		<dependency>
 			<groupId>org.springframework.security</groupId>
 			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- Встроенный SMTP-сервер для проверки реальной отправки писем (FR-04) -->
+		<dependency>
+			<groupId>com.icegreen</groupId>
+			<artifactId>greenmail-junit5</artifactId>
+			<version>${greenmail.version}</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

@@ -30,10 +30,12 @@ output: word_document
   аудит, журнал событий, ручное удаление, часовой пояс, сводка по рассылке);
 * в коде применены 6 паттернов GoF: Strategy, Factory Method (две реализации),
   Template Method, Decorator, Chain of Responsibility, Observer;
-* backend: 79 автоматических тестов (48 модульных + 31 интеграционный), все проходят;
+* backend: 80 автоматических тестов (48 модульных + 32 интеграционных), все проходят;
 * frontend: production-сборка Vite выполняется без ошибок;
-* система развёрнута и проверена через Docker Compose: PostgreSQL + Spring Boot + nginx +
-  React SPA, `docker compose up -d` поднимает стенд «одной командой».
+* система развёрнута и проверена через Docker Compose: PostgreSQL + Mailpit (SMTP) +
+  Spring Boot + nginx + React SPA, `docker compose up -d` поднимает стенд «одной командой»;
+* рассылка приглашений проверена сквозным тестом с реальным SMTP (GreenMail) и вручную
+  на Docker-стенде: письмо доставлено, ссылка `/take/{token}` открывает форму.
 
 ---
 
@@ -56,13 +58,13 @@ output: word_document
 │   │   ├── scheduler/              # напоминания, expiry, retention, автоопросы
 │   │   ├── settings/               # настройки и ручной запуск job-ов
 │   │   └── common/                 # security, audit, error, config
-│   ├── src/test/java/...           # 48 unit + 31 integration
+│   ├── src/test/java/...           # 48 unit + 32 integration
 │   └── Dockerfile
 ├── frontend/                       # React 19 + TypeScript + MUI + Vite
 │   ├── src/pages/                  # 9 экранов
 │   ├── nginx.conf                  # SPA + reverse proxy /api
 │   └── Dockerfile
-├── docker-compose.yml              # db + backend + frontend
+├── docker-compose.yml              # db + mailpit + backend + frontend
 ├── docs/PATTERNS.md                # подробный разбор паттернов GoF
 ├── Lab_1/1_lab.md
 ├── Lab_2/2_lab.md
@@ -159,7 +161,7 @@ HTTP → Controller (@RestController)
 | **FR-01** | Публичная ссылка `/take/{token}`: токен ищется в БД, проверяются статус приглашения, статус и даты опроса; повторное прохождение и просрочка блокируются с `403`; после отправки — экран подтверждения | `PublicSurveyController`, `PublicSurveyService`, `InvitationAccessService`, `InvitationChecks`, `TakeSurveyPage.tsx` | `PublicSurveyApiIntegrationTest` (4), `InvitationChecksTest` (9) |
 | **FR-02** | Создание опроса: тема ≥ 3 символов, обе даты обязательны, `endDate > startDate`; статус `DRAFT`/`READY`; после сохранения — переход к списку | `SurveyService.create`, `SurveyDtos.CreateSurveyRequest`, `CreateSurveyPage.tsx` | `SurveyApiIntegrationTest` (5) |
 | **FR-03** | Шаблоны как отдельная сущность; конструктор поддерживает 5 типов вопросов (`SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TEXT`, `SCALE`, `YES_NO`); применение шаблона копирует вопросы, не меняя исходный шаблон | `TemplateService`, `TemplateController`, `SurveyFactory`, `TemplatesPage.tsx`, `CreateSurveyPage.tsx` | `TemplateApiIntegrationTest` (3), `SurveyFactoryTest` (3) |
-| **FR-04** | Письмо с темой опроса, дедлайном и уникальной ссылкой; SMTP или логирующий sender в dev; напоминания по cron; журнал `MailLog` со статусом и типом | `EmailService`, `SurveyLaunchEmailListener`, `SmtpEmailSender`, `LoggingEmailSender`, `ReminderJob`, `MailLogController` | `RetryingEmailSenderTest` (4), `SurveyApiIntegrationTest` |
+| **FR-04** | Письмо с темой опроса, дедлайном и уникальной ссылкой; реальная отправка через SMTP (`SmtpEmailSender`), логирующий sender в dev; напоминания по cron; журнал `MailLog` со статусом и типом; ссылка из письма проверена сквозным тестом и вручную на Docker-стенде | `EmailService`, `SurveyLaunchEmailListener`, `SmtpEmailSender`, `LoggingEmailSender`, `RetryingEmailSender`, `ReminderJob`, `MailLogController` | `InvitationEmailIntegrationTest` (реальный SMTP через GreenMail), `RetryingEmailSenderTest` (4) |
 | **FR-05** | Импорт `.xlsx/.xls`: проверка колонок, upsert по externalId/email, построение дерева подразделений независимо от порядка строк, обнаружение циклов, отчёт с номерами строк; поддержаны русские заголовки шаблона | `PoiEmployeeImportParser`, `EmployeeImportService`, `EmployeeController`, `EmployeesPage.tsx` | `EmployeeImportApiIntegrationTest` (3) |
 | **FR-06** | HR создаёт/редактирует/отключает правило: тип события, шаблон, целевая роль (`SELF`/`MANAGER`/`MENTOR`/`PEER`), смещение в днях, признак активности | `EventRule`, `RuleController`, `AutomationService`, `SettingsPage.tsx` | `AutomationApiIntegrationTest` (3) |
 | **FR-07** | `POST /webhooks/hr-system` с токеном `X-Webhook-Token`: поиск сотрудника по externalId/email, применение активных правил, идемпотентный ключ, журнал `EventLog`, `400` при неизвестном сотруднике, `401` при неверном токене | `WebhookController`, `AutomationService.handleWebhook`, `AutomationSurveyCreator` | `AutomationApiIntegrationTest` (3) |
@@ -434,8 +436,8 @@ sequenceDiagram
 | Тип | Классов | Тестов | Результат |
 |---|---|---|---|
 | Модульные (JUnit 5 + Mockito/AssertJ) | 10 | **48** | 0 failures, 0 errors |
-| Интеграционные (`@SpringBootTest` + MockMvc + H2) | 9 | **31** | 0 failures, 0 errors |
-| **Итого** | **19** | **79** | **BUILD SUCCESS** |
+| Интеграционные (`@SpringBootTest` + MockMvc + H2 + GreenMail) | 10 | **32** | 0 failures, 0 errors |
+| **Итого** | **20** | **80** | **BUILD SUCCESS** |
 
 Требование командного варианта — не менее 15 модульных и 4 интеграционных — перекрыто
 с запасом.
@@ -472,6 +474,7 @@ retention, сбой SMTP.
 | `SurveyApiIntegrationTest` | 5 | создание, валидация темы и дат, запуск, статистика, удаление |
 | `TemplateApiIntegrationTest` | 3 | создание шаблона с вопросами, архивирование, запрет для руководителя |
 | `EmployeeImportApiIntegrationTest` | 3 | импорт XLSX, upsert, отчёт об ошибках |
+| `InvitationEmailIntegrationTest` | 1 | реальная SMTP-отправка через GreenMail: письмо приходит получателю, ссылка `/take/{token}` открывает форму, ответы сохраняются, `MailLog` = `SENT`, приглашение → `COMPLETED` |
 
 Интеграционные тесты работают на H2 в режиме `MODE=PostgreSQL`, поэтому SQL и каскадные
 удаления проверяются приближённо к production. Отдельно проверен реальный порядок
@@ -501,12 +504,16 @@ npm.cmd run build
 | Сервис | Образ / сборка | Порт | Особенности |
 |---|---|---|---|
 | `db` | `postgres:16-alpine` | 5432 | named volume `directum-db`, `pg_isready` healthcheck |
+| `mailpit` | `axllent/mailpit:v1.35.1` | 1025 (SMTP), 8025 (UI) | локальный SMTP-сервер для демонстрации рассылки; письма видны в <http://localhost:8025> |
 | `backend` | `backend/Backend-Directum/Dockerfile` | 8080 (внутренний) | multi-stage Maven → JRE 21 Alpine, non-root user, `/health` healthcheck |
 | `frontend` | `frontend/Dockerfile` | 8081 → 80 | multi-stage Node → nginx, SPA fallback, proxy `/api/` → `backend:8080/` |
 
 `docker-compose.yml` передаёт backend переменные `SPRING_DATASOURCE_*`, `APP_JWT_SECRET`,
-`APP_PUBLIC_BASE_URL`, `APP_MAIL_ENABLED`, `APP_SEED_ENABLED`. Секреты вынесены в
-`.env.example`; в репозиторий реальные секреты не попадают.
+`APP_PUBLIC_BASE_URL`, `APP_MAIL_ENABLED`, `APP_MAIL_FROM`, `SPRING_MAIL_*`, `APP_SEED_ENABLED`.
+По умолчанию рассылка включена и идёт в Mailpit (`SPRING_MAIL_HOST=mailpit`,
+`SPRING_MAIL_PORT=1025`). Для реального корпоративного SMTP достаточно переопределить
+`SPRING_MAIL_HOST/PORT/USERNAME/PASSWORD/AUTH/STARTTLS` и `APP_MAIL_FROM` в `.env`.
+Секреты вынесены в `.env.example`; в репозиторий реальные секреты не попадают.
 
 ### 7.2. Запуск
 
@@ -522,7 +529,12 @@ docker compose up -d --build
 * `GET http://localhost:8081/health` → `{"status":"UP","database":"UP"}`;
 * `GET http://localhost:8081/` → `200`, отдаётся React SPA;
 * `POST http://localhost:8081/api/auth/login` → `200`, роль `HR` (nginx корректно
-  проксирует API).
+  проксирует API);
+* `POST /api/surveys/{id}/launch` с `sendEmails=true` → письмо реально доставлено в SMTP
+  (Mailpit, <http://localhost:8025>), получатель и тема совпадают, `MailLog` = `SENT`;
+* ссылка `http://localhost:8081/take/{token}` из письма открывается в браузере (`200`,
+  SPA), публичная форма загружается, после отправки ответов приглашение становится
+  `COMPLETED`, повторное открытие ссылки → `403`.
 
 ### 7.3. Локальная разработка
 
@@ -542,7 +554,7 @@ cd frontend && npm run dev
 ## 8. Сценарий видео-демонстрации
 
 Видео должно показать соответствие Must-have требованиям ЛР 1. Рекомендуемая
-последовательность (10–12 минут):
+последовательность (12–14 минут):
 
 1. **Вход HR** (`hr@directum.ru`) — дашборд опросов, статусы, поиск. *(FR-02, FR-09)*
 2. **Импорт сотрудников**: скачать шаблон Excel, загрузить файл, показать отчёт
@@ -552,18 +564,20 @@ cd frontend && npm run dev
    раньше начала). *(FR-02)*
 5. **Запуск опроса**: выбрать участников, увидеть количество приглашений. *(FR-04)*
 6. **Журнал рассылки** и статистика: `INVITED/SENT/COMPLETED`, проценты. *(FR-04, FR-15, FR-23)*
-7. **Прохождение**: открыть ссылку в приватном окне, заполнить форму, отправить,
+7. **Письмо в Mailpit** (<http://localhost:8025>): показать реальное письмо с темой,
+   дедлайном и ссылкой `/take/{token}`. *(FR-04)*
+8. **Прохождение**: открыть ссылку из письма в приватном окне, заполнить форму, отправить,
    увидеть подтверждение. *(FR-01)*
-8. **Повторное открытие ссылки** — сообщение «Вы уже прошли опрос». *(FR-01)*
-9. **Истечение срока**: показать просроченную ссылку/опрос в статусе `EXPIRED`,
-   недоступность формы. *(FR-14)*
-10. **Результаты**: HR видит все, руководитель — только подчинённых; прямой запрос
+9. **Повторное открытие ссылки** — сообщение «Вы уже прошли опрос». *(FR-01)*
+10. **Истечение срока**: показать просроченную ссылку/опрос в статусе `EXPIRED`,
+    недоступность формы. *(FR-14)*
+11. **Результаты**: HR видит все, руководитель — только подчинённых; прямой запрос
     чужого опроса возвращает `403`. *(FR-09, NFR-01)*
-11. **Экспорт** DOCX и PDF (кириллица, группировка), затем **«Экспортировать и удалить»**:
+12. **Экспорт** DOCX и PDF (кириллица, группировка), затем **«Экспортировать и удалить»**:
     файл скачан, опрос исчез, ссылка недействительна, в аудите запись. *(FR-10, FR-11)*
-12. **Автоматизация**: правило по событию, вызов webhook, создание опроса; запуск
+13. **Автоматизация**: правило по событию, вызов webhook, создание опроса; запуск
     `auto-survey`/`expiry`/`retention` из настроек. *(FR-06 – FR-08, FR-12)*
-13. **Развёртывание**: `docker compose up -d`, `/health`, вход через nginx. *(NFR-03, NFR-04)*
+14. **Развёртывание**: `docker compose up -d`, `/health`, вход через nginx. *(NFR-03, NFR-04)*
 
 ---
 
@@ -612,9 +626,10 @@ cd frontend && npm run dev
 
 1. `feat(backend): modular monolith implementation (survey, participation, results, automation)`
 2. `feat(frontend): React SPA with HR, manager and public survey flows`
-3. `test: 48 unit and 31 integration tests`
+3. `test: 48 unit and 32 integration tests`
 4. `feat(deploy): Docker Compose, nginx and healthchecks`
-5. `docs(lab3): report, GoF patterns and sequence diagrams`
+5. `feat(mail): SMTP delivery with Mailpit demo stack`
+6. `docs(lab3): report, GoF patterns and sequence diagrams`
 
 ---
 
@@ -624,7 +639,7 @@ cd frontend && npm run dev
 проверены, архитектура ЛР 2 видна в структуре пакетов, направлении зависимостей,
 портах между модулями, RBAC и инфраструктуре развёртывания. В коде применены шесть
 паттернов GoF, каждый — в месте реального изменения поведения, а не для демонстрации
-ради демонстрации. Тестовый набор (79 тестов) покрывает как чистые правила, так и
+ради демонстрации. Тестовый набор (80 тестов) покрывает как чистые правила, так и
 сквозные HTTP-сценарии на H2; Docker-стенд с PostgreSQL, nginx и React SPA поднят и
 проверен. Отклонения от ЛР 2 (Flyway, refresh-JWT, версии фреймворков) зафиксированы и
 обоснованы; они не влияют на Must-have функциональность и намечены к устранению в

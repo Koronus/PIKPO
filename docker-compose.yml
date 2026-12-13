@@ -18,6 +18,19 @@ services:
       timeout: 5s
       retries: 10
 
+  # Локальный SMTP-сервер и веб-интерфейс для демонстрации рассылки (FR-04).
+  # В production этот сервис не нужен: backend подключается к корпоративному SMTP
+  # через переменные SPRING_MAIL_*.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI: http://localhost:8025
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
   backend:
     build:
       context: ./backend/Backend-Directum
@@ -29,11 +42,20 @@ services:
       H2_CONSOLE_ENABLED: "false"
       APP_JWT_SECRET: ${APP_JWT_SECRET:-development-only-secret-key-change-in-production-0123456789}
       APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8081}
-      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-false}
+      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-true}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-noreply@directum.local}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-mailpit}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-1025}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      SPRING_MAIL_AUTH: ${SPRING_MAIL_AUTH:-false}
+      SPRING_MAIL_STARTTLS: ${SPRING_MAIL_STARTTLS:-false}
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     expose:
       - "8080"
     healthcheck:

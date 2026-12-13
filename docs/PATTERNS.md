@@ -174,7 +174,8 @@ return new RetryingEmailSender(base,
 
 **Что даёт.** Retry-политика включается/выключается конфигурацией и не влияет на
 `EmailService`. После исчерпания попыток ошибка фиксируется в журнале (NFR-03, FR-04).
-Тест: `RetryingEmailSenderTest`.
+Тест: `RetryingEmailSenderTest`, сквозная доставка — `InvitationEmailIntegrationTest`
+(встроенный SMTP GreenMail, ссылка из письма открывает форму).
 
 ---
 
