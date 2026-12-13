@@ -1,0 +1,40 @@
+sequenceDiagram
+    autonumber
+    actor HR
+    participant UI as ResultsPage
+    participant API as ResultController
+    participant Export as ResultExportService
+    participant Results as ResultsService
+    participant Strategy as ResultAccessStrategy
+    participant Factory as ReportExporterFactory
+    participant Doc as Pdf/DocxReportExporter
+    participant Delete as SurveyDeletionService
+    participant Cleanup as ParticipationCleanupService
+    participant DB as Survey/Invitation/Answer Repository
+    participant Audit as AuditService
+
+    HR->>UI: «Экспортировать и удалить» (PDF/DOCX)
+    UI->>API: POST /results/{surveyId}/export?format=PDF&delete=true
+    API->>Export: export(surveyId, format, true, actor)
+    Export->>Results: detail(surveyId, actor)
+    Results->>Strategy: resolve(actor) + canAccessSurvey(...)
+    alt нет прав
+        Strategy-->>Results: false
+        Results-->>Export: ApiException.forbidden
+        Export-->>API: 403
+    else права есть
+        Results-->>Export: SurveyResultDetail
+        Export->>Factory: get(format)
+        Factory-->>Export: ReportExporter
+        Export->>Doc: export(detail)
+        Doc-->>Export: byte[] (файл в памяти)
+        Export->>Delete: delete(surveyId, "EXPORTED")
+        Delete->>Cleanup: deleteAllForSurvey(surveyId)
+        Cleanup->>DB: delete answers → flush
+        Cleanup->>DB: delete invitations → flush
+        Delete->>DB: delete survey (cascade questions)
+        Delete->>Audit: record SURVEY_DELETED
+        Export-->>API: ExportFile(content, filename)
+        API-->>UI: 200 + Content-Disposition
+        UI-->>HR: файл скачан, опрос удалён
+    end

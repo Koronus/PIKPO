@@ -1,0 +1,43 @@
+sequenceDiagram
+    autonumber
+    actor Employee as Сотрудник
+    participant Browser as Браузер (TakeSurveyPage)
+    participant API as PublicSurveyController
+    participant Public as PublicSurveyService
+    participant Access as InvitationAccessService
+    participant Chain as InvitationChecks
+    participant Answer as AnswerService
+    participant Inv as InvitationService
+    participant DB as Answer/Invitation Repository
+    participant Bus as ApplicationEventPublisher
+    participant Completion as SurveyCompletionListener
+
+    Employee->>Browser: Открывает ссылку /take/{token}
+    Browser->>API: GET /public/surveys/take/{token}
+    API->>Public: get(token)
+    Public->>Access: requireAvailable(token)
+    Access->>Chain: TokenResolved → NotCompleted → SurveyState → StartDate → Deadline
+    alt токен не найден / пройден / истёк / опрос не активен
+        Chain-->>Access: ApiException.forbidden
+        Access-->>API: 403
+        API-->>Browser: сообщение об ошибке
+    else проверки пройдены
+        Chain-->>Access: ok
+        Access-->>Public: Invitation
+        Public-->>API: вопросы опроса
+        API-->>Browser: 200 PublicSurveyDto
+        Employee->>Browser: Заполняет форму и отправляет
+        Browser->>API: POST /public/surveys/take/{token}
+        API->>Answer: submit(token, answers)
+        Answer->>Access: requireAvailable(token) — повторная проверка
+        Answer->>Answer: валидация типов, обязательности, вариантов
+        Answer->>DB: save answers
+        Answer->>Inv: markCompleted(invitation)
+        Inv->>DB: invitation.status = COMPLETED
+        Answer->>Bus: publish InvitationCompletedEvent
+        Bus-->>Completion: onInvitationCompleted(event)
+        Completion->>DB: если pending = 0 → survey.status = COMPLETED
+        Answer-->>API: SubmitResponse
+        API-->>Browser: 200 «Ответы сохранены»
+        Browser-->>Employee: экран подтверждения
+    end

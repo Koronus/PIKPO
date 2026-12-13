@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    actor HR
+    participant UI as React SPA
+    participant API as SurveyController
+    participant Launch as SurveyLaunchService
+    participant Inv as InvitationService
+    participant DB as Survey/Invitation Repository
+    participant Bus as ApplicationEventPublisher
+    participant Listener as SurveyLaunchEmailListener
+    participant Mail as EmailService
+    participant Sender as RetryingEmailSender
+    participant SMTP as SmtpEmailSender
+    participant Log as MailLogRepository
+
+    HR->>UI: Выбирает участников и нажимает «Запустить»
+    UI->>API: POST /surveys/{id}/launch
+    API->>Launch: launch(id, request, actor)
+    Launch->>DB: проверка статуса DRAFT/READY и наличия вопросов
+    Launch->>Inv: createForSurvey(survey, participants)
+    Inv->>DB: save invitations (INVITED, UUID-токены)
+    Launch->>DB: survey.status = ACTIVE
+    Launch->>Bus: publish SurveyLaunchedEvent(invitationIds, sendEmails)
+    Note over Bus,Listener: подписка срабатывает после COMMIT
+    Bus-->>Listener: onSurveyLaunched(event)
+    loop по каждому приглашению
+        Listener->>Mail: sendInvitation(invitationId)
+        Mail->>Sender: send(message)
+        Sender->>SMTP: попытка отправки
+        alt SMTP недоступен
+            Sender->>Sender: повтор до maxAttempts
+        end
+        Sender-->>Mail: успех / исключение
+        Mail->>Log: save MailLog(SENT/FAILED, type=INVITATION)
+        Mail->>DB: invitation.status = SENT
+    end
+    Launch-->>API: LaunchResponse(invitationsGenerated)
+    API-->>UI: 200 OK
+    UI-->>HR: «Опрос запущен, приглашений: N»
