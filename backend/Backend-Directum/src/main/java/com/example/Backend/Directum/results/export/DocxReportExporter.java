@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.ByteArrayOutputStream;
 
 /**
- * DOCX-отчёт (FR-10 AC-1).
+ * DOCX-отчёт .
  */
 @Component
 public class DocxReportExporter implements ReportExporter {

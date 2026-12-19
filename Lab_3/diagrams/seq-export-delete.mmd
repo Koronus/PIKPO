@@ -1,40 +1,59 @@
 sequenceDiagram
     autonumber
-    actor HR
+    actor User as HR или руководитель
     participant UI as ResultsPage
     participant API as ResultController
-    participant Export as ResultExportService
+    participant Exp as ResultExportService
+    participant Surveys as SurveyService
     participant Results as ResultsService
-    participant Strategy as ResultAccessStrategy
+    participant Resolver as ResultAccessStrategyResolver
+    participant Policy as ResultAccessStrategy
     participant Factory as ReportExporterFactory
-    participant Doc as Pdf/DocxReportExporter
-    participant Delete as SurveyDeletionService
-    participant Cleanup as ParticipationCleanupService
-    participant DB as Survey/Invitation/Answer Repository
+    participant Doc as DocxReportExporter (ReportExporter)
+    participant Del as SurveyDeletionService
+    participant Clean as ParticipationCleanupService
+    participant DB as Репозитории
     participant Audit as AuditService
 
-    HR->>UI: «Экспортировать и удалить» (PDF/DOCX)
-    UI->>API: POST /results/{surveyId}/export?format=PDF&delete=true
-    API->>Export: export(surveyId, format, true, actor)
-    Export->>Results: detail(surveyId, actor)
-    Results->>Strategy: resolve(actor) + canAccessSurvey(...)
-    alt нет прав
-        Strategy-->>Results: false
-        Results-->>Export: ApiException.forbidden
-        Export-->>API: 403
-    else права есть
-        Results-->>Export: SurveyResultDetail
-        Export->>Factory: get(format)
-        Factory-->>Export: ReportExporter
-        Export->>Doc: export(detail)
-        Doc-->>Export: byte[] (файл в памяти)
-        Export->>Delete: delete(surveyId, "EXPORTED")
-        Delete->>Cleanup: deleteAllForSurvey(surveyId)
-        Cleanup->>DB: delete answers → flush
-        Cleanup->>DB: delete invitations → flush
-        Delete->>DB: delete survey (cascade questions)
-        Delete->>Audit: record SURVEY_DELETED
-        Export-->>API: ExportFile(content, filename)
-        API-->>UI: 200 + Content-Disposition
-        UI-->>HR: файл скачан, опрос удалён
+    User->>UI: «Экспорт и удаление»
+    UI-->>User: Запрос подтверждения
+    User->>UI: Подтверждает
+    UI->>API: POST /api/results/{surveyId}/export?format=DOCX&delete=true
+    API->>Exp: export(surveyId, DOCX, true, user)
+    Exp->>Surveys: require(surveyId)
+    Surveys-->>Exp: Survey
+    Exp->>Results: detail(surveyId, actor)
+    Results->>Resolver: resolve(actor)
+    Resolver-->>Results: Стратегия для роли
+    Results->>Surveys: require(surveyId)
+    Note over Results,Policy: ResultsService загружает приглашения опроса
+    Results->>Policy: canAccessSurvey(actor, survey, invitations)
+    alt Доступ запрещён
+        Policy-->>Results: false
+        Results-->>Exp: ApiException.forbidden
+        Exp-->>API: Исключение
+        API-->>UI: 403 через GlobalExceptionHandler
+        UI-->>User: Сообщение об ошибке
+    else Доступ разрешён
+        Policy-->>Results: true
+        Results->>Policy: visibleEmployeeIds(actor)
+        Results-->>Exp: SurveyResultDetail с учётом прав
+        Note over Exp,Doc: Мост. Сценарий экспорта делегирует создание файла через ReportExporter
+        Exp->>Factory: get(DOCX)
+        Factory-->>Exp: DocxReportExporter
+        Exp->>Doc: export(detail)
+        Doc-->>Exp: byte[] в памяти
+        Note over Exp,Doc: Для PDF тот же контракт реализует PdfReportExporter
+        opt deleteAfterExport и survey.isDeleteAfterExport()
+            Exp->>Del: delete(surveyId, EXPORTED)
+            Del->>Clean: deleteAllForSurvey(surveyId)
+            Clean->>DB: deleteAll(answers), flush()
+            Clean->>DB: deleteAll(invitations), flush()
+            Del->>DB: delete(survey), flush()
+            Del->>Audit: record(SURVEY_DELETED)
+            Del-->>Exp: Название опроса
+        end
+        Exp-->>API: ExportFile(content, filename, contentType)
+        API-->>UI: 200 и Content-Disposition
+        UI-->>User: Скачивание DOCX и уведомление
     end

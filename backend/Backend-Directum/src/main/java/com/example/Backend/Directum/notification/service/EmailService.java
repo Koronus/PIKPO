@@ -1,6 +1,7 @@
 package com.example.Backend.Directum.notification.service;
 
 import com.example.Backend.Directum.common.config.AppProperties;
+import com.example.Backend.Directum.notification.config.EmailConfig;
 import com.example.Backend.Directum.notification.domain.MailLog;
 import com.example.Backend.Directum.notification.domain.MailStatus;
 import com.example.Backend.Directum.notification.domain.MailType;
@@ -13,6 +14,7 @@ import com.example.Backend.Directum.participation.service.InvitationQueryService
 import com.example.Backend.Directum.participation.service.InvitationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,12 +42,13 @@ public class EmailService {
     private final MailLogRepository mailLogRepository;
     private final AppProperties properties;
 
-    public EmailService(EmailSender emailSender,
+    public EmailService(JavaMailSender mailSender,
                         InvitationQueryService invitationQueryService,
                         InvitationService invitationService,
                         MailLogRepository mailLogRepository,
                         AppProperties properties) {
-        this.emailSender = emailSender;
+
+        this.emailSender = EmailConfig.create(mailSender, properties);
         this.invitationQueryService = invitationQueryService;
         this.invitationService = invitationService;
         this.mailLogRepository = mailLogRepository;

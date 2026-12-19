@@ -11,7 +11,8 @@ import com.example.Backend.Directum.survey.domain.Survey;
 import com.example.Backend.Directum.survey.service.SurveyService;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import org.springframework.context.ApplicationEventPublisher;
+import com.example.Backend.Directum.common.config.ApplicationEvents;
+import com.example.Backend.Directum.common.events.Subject;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,37 +26,33 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Приём и валидация ответов (FR-01, FR-14).
+ * Приём и валидация ответов.
  * Все проверки сроков выполняются до записи, чтобы API не сохранял ответы после дедлайна.
  */
 @Service
 public class AnswerService {
 
-    private final InvitationAccessService accessService;
     private final InvitationService invitationService;
     private final AnswerRepository answerRepository;
     private final SurveyService surveyService;
     private final ObjectMapper objectMapper;
-    private final ApplicationEventPublisher eventPublisher;
+    private final Subject<InvitationCompletedEvent> eventPublisher;
 
-    public AnswerService(InvitationAccessService accessService,
-                         InvitationService invitationService,
+    public AnswerService(InvitationService invitationService,
                          AnswerRepository answerRepository,
                          SurveyService surveyService,
                          ObjectMapper objectMapper,
-                         ApplicationEventPublisher eventPublisher) {
-        this.accessService = accessService;
+                         ApplicationEvents events) {
         this.invitationService = invitationService;
         this.answerRepository = answerRepository;
         this.surveyService = surveyService;
         this.objectMapper = objectMapper;
-        this.eventPublisher = eventPublisher;
+        this.eventPublisher = events.observers.completionEvents;
     }
 
     @Transactional
-    public PublicSurveyDtos.SubmitResponse submit(String token,
+    PublicSurveyDtos.SubmitResponse submit(Invitation invitation,
                                                   PublicSurveyDtos.SubmitAnswersRequest request) {
-        Invitation invitation = accessService.requireAvailable(token);
         Survey survey = invitation.getSurvey();
         List<Question> questions = survey.getQuestions();
         Map<UUID, PublicSurveyDtos.AnswerInput> inputByQuestion = new LinkedHashMap<>();
@@ -91,7 +88,7 @@ public class AnswerService {
         }
         answerRepository.saveAll(answers);
         invitationService.markCompleted(invitation);
-        eventPublisher.publishEvent(new InvitationCompletedEvent(invitation.getId(), survey.getId()));
+        eventPublisher.publish(new InvitationCompletedEvent(invitation.getId(), survey.getId()));
         return new PublicSurveyDtos.SubmitResponse("Ответы сохранены", survey.getTitle());
     }
 

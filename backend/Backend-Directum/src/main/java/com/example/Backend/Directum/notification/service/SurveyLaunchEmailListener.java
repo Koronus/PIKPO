@@ -3,10 +3,7 @@ package com.example.Backend.Directum.notification.service;
 import com.example.Backend.Directum.participation.service.SurveyLaunchedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Observer за фактом запуска опроса: рассылка выполняется после успешного коммита.
@@ -23,8 +20,6 @@ public class SurveyLaunchEmailListener {
         this.emailService = emailService;
     }
 
-    @Async("taskExecutor")
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSurveyLaunched(SurveyLaunchedEvent event) {
         if (!event.sendEmails()) {
             return;

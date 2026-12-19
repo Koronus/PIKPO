@@ -11,10 +11,7 @@ import org.springframework.stereotype.Component;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
-/**
- * PDF-отчёт (FR-10 AC-1). Для кириллицы подключается TTF из classpath,
- * при его отсутствии используется встроенный шрифт с кодировкой Cp1251.
- */
+
 @Component
 public class PdfReportExporter implements ReportExporter {
 

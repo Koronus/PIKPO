@@ -2,7 +2,6 @@ package com.example.Backend.Directum.common.audit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +22,6 @@ public class AuditEventListener {
         this.repository = repository;
     }
 
-    @EventListener
     @Transactional(propagation = Propagation.REQUIRED)
     public void onAuditEvent(AuditEvent event) {
         AuditLog entry = new AuditLog();

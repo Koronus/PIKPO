@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Событие аудита. Публикуется через {@link org.springframework.context.ApplicationEventPublisher}
- * и сохраняется слушателем — пример паттерна Observer (см. docs/PATTERNS.md).
+ * Событие аудита. Публикуется через {Subject<AuditEvent>}
+ * и сохраняется слушателем — пример паттерна Observer 
  */
 public record AuditEvent(
         UUID actorId,

@@ -4,7 +4,6 @@ import com.example.Backend.Directum.common.audit.AuditService;
 import com.example.Backend.Directum.survey.domain.Survey;
 import com.example.Backend.Directum.survey.domain.SurveyStatus;
 import com.example.Backend.Directum.survey.repository.SurveyRepository;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +29,6 @@ public class SurveyCompletionListener {
         this.auditService = auditService;
     }
 
-    @EventListener
     @Transactional(propagation = Propagation.REQUIRED)
     public void onInvitationCompleted(InvitationCompletedEvent event) {
         Survey survey = surveyRepository.findById(event.surveyId()).orElse(null);

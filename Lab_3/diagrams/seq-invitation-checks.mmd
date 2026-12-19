@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    participant API as PublicSurveyController
+    participant Pub as PublicSurveyService
+    participant Repo as InvitationRepository
+    participant Ans as AnswerService
+
+    API->>Pub: get(token) или submit(token, request)
+    Pub->>Pub: requireAvailable(token)
+    Pub->>Repo: findByToken(token)
+    Repo-->>Pub: Optional с приглашением или пустой
+    alt Токен не найден
+        Pub-->>API: Ссылка недействительна
+    else Приглашение COMPLETED
+        Pub-->>API: Вы уже прошли опрос
+    else У приглашения отсутствует опрос
+        Pub-->>API: Ссылка недействительна
+    else Опрос EXPIRED, COMPLETED или наступил дедлайн
+        Pub-->>API: Срок прохождения опроса истёк
+    else Опрос не ACTIVE
+        Pub-->>API: Опрос недоступен для прохождения
+    else Дата начала ещё не наступила
+        Pub-->>API: Опрос ещё не начался
+    else Приглашение EXPIRED
+        Pub-->>API: Срок прохождения опроса истёк
+    else Доступ разрешён
+        alt GET
+            Pub-->>API: PublicSurveyDto
+        else POST
+            Pub->>Ans: submit(invitation, request)
+            Ans-->>Pub: SubmitResponse
+            Pub-->>API: SubmitResponse
+        end
+    end
+    Note over API,Pub: При отказе ApiException.forbidden преобразуется в HTTP 403

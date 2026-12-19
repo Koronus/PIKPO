@@ -12,7 +12,8 @@ import com.example.Backend.Directum.survey.service.SurveyAccessPolicy;
 import com.example.Backend.Directum.survey.web.SurveyDtos;
 import com.example.Backend.Directum.user.domain.AppUser;
 import com.example.Backend.Directum.user.service.EmployeeDirectory;
-import org.springframework.context.ApplicationEventPublisher;
+import com.example.Backend.Directum.common.config.ApplicationEvents;
+import com.example.Backend.Directum.common.events.Subject;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +23,6 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Запуск опроса: генерация персональных ссылок и постановка рассылки (FR-04).
  * Рассылка выполняется после коммита через событие SurveyLaunchedEvent.
  */
 @Service
@@ -33,20 +33,20 @@ public class SurveyLaunchService {
     private final EmployeeDirectory employeeDirectory;
     private final InvitationService invitationService;
     private final AuditService auditService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final Subject<SurveyLaunchedEvent> eventPublisher;
 
     public SurveyLaunchService(SurveyRepository surveyRepository,
                                SurveyAccessPolicy accessPolicy,
                                EmployeeDirectory employeeDirectory,
                                InvitationService invitationService,
                                AuditService auditService,
-                               ApplicationEventPublisher eventPublisher) {
+                               ApplicationEvents events) {
         this.surveyRepository = surveyRepository;
         this.accessPolicy = accessPolicy;
         this.employeeDirectory = employeeDirectory;
         this.invitationService = invitationService;
         this.auditService = auditService;
-        this.eventPublisher = eventPublisher;
+        this.eventPublisher = events.observers.launchEvents;
     }
 
     @Transactional
@@ -84,7 +84,7 @@ public class SurveyLaunchService {
 
         List<Invitation> invitations = invitationService.createForSurvey(survey, specs);
         boolean sendEmails = request == null || request.sendEmails() == null || request.sendEmails();
-        eventPublisher.publishEvent(new SurveyLaunchedEvent(
+        eventPublisher.publish(new SurveyLaunchedEvent(
                 survey.getId(),
                 invitations.stream().map(Invitation::getId).toList(),
                 sendEmails

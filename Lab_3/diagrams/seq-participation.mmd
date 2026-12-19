@@ -1,43 +1,66 @@
 sequenceDiagram
     autonumber
-    actor Employee as Сотрудник
-    participant Browser as Браузер (TakeSurveyPage)
+    actor User as Сотрудник
+    participant UI as TakeSurveyPage
     participant API as PublicSurveyController
-    participant Public as PublicSurveyService
-    participant Access as InvitationAccessService
-    participant Chain as InvitationChecks
-    participant Answer as AnswerService
+    participant Pub as PublicSurveyService
+    participant Repo as InvitationRepository
+    participant Ans as AnswerService
     participant Inv as InvitationService
-    participant DB as Answer/Invitation Repository
-    participant Bus as ApplicationEventPublisher
-    participant Completion as SurveyCompletionListener
+    participant DB as Репозитории
+    participant Bus as Subject
+    participant EndSurvey as SurveyCompletionListener
+    participant Query as InvitationQueryService
+    participant Audit as AuditService
 
-    Employee->>Browser: Открывает ссылку /take/{token}
-    Browser->>API: GET /public/surveys/take/{token}
-    API->>Public: get(token)
-    Public->>Access: requireAvailable(token)
-    Access->>Chain: TokenResolved → NotCompleted → SurveyState → StartDate → Deadline
-    alt токен не найден / пройден / истёк / опрос не активен
-        Chain-->>Access: ApiException.forbidden
-        Access-->>API: 403
-        API-->>Browser: сообщение об ошибке
-    else проверки пройдены
-        Chain-->>Access: ok
-        Access-->>Public: Invitation
-        Public-->>API: вопросы опроса
-        API-->>Browser: 200 PublicSurveyDto
-        Employee->>Browser: Заполняет форму и отправляет
-        Browser->>API: POST /public/surveys/take/{token}
-        API->>Answer: submit(token, answers)
-        Answer->>Access: requireAvailable(token) — повторная проверка
-        Answer->>Answer: валидация типов, обязательности, вариантов
-        Answer->>DB: save answers
-        Answer->>Inv: markCompleted(invitation)
-        Inv->>DB: invitation.status = COMPLETED
-        Answer->>Bus: publish InvitationCompletedEvent
-        Bus-->>Completion: onInvitationCompleted(event)
-        Completion->>DB: если pending = 0 → survey.status = COMPLETED
-        Answer-->>API: SubmitResponse
-        API-->>Browser: 200 «Ответы сохранены»
-        Browser-->>Employee: экран подтверждения
+    User->>UI: Открывает /take/{token}
+    UI->>API: GET /api/public/surveys/take/{token}
+    API->>Pub: get(token)
+    Pub->>Pub: requireAvailable(token)
+    Pub->>Repo: findByToken(token)
+    Repo-->>Pub: Optional с приглашением или пустой
+    Pub->>Pub: Проверка приглашения, опроса и дат
+    alt Доступ запрещён
+        Pub-->>API: ApiException.forbidden
+        API-->>UI: 403 через GlobalExceptionHandler
+    else Приглашение доступно
+        Pub-->>API: PublicSurveyDto
+        API-->>UI: 200 и вопросы
+        User->>UI: Отправляет ответы
+        UI->>API: POST /api/public/surveys/take/{token}
+        API->>Pub: submit(token, request)
+        Pub->>Pub: requireAvailable(token)
+        Pub->>Repo: findByToken(token)
+        Repo-->>Pub: Optional с приглашением или пустой
+        Pub->>Pub: Повторная проверка условий
+        alt Доступ утрачен
+            Pub-->>API: ApiException.forbidden
+            API-->>UI: 403 через GlobalExceptionHandler
+        else Доступ разрешён, ответы корректны
+            Pub->>Ans: submit(invitation, request)
+            Ans->>Ans: Проверка и подготовка ответов
+            Ans->>DB: saveAll(answers)
+            Ans->>Inv: markCompleted(invitation)
+            Inv->>DB: save(invitation), статус COMPLETED
+            Ans->>Bus: publish(InvitationCompletedEvent)
+            Note over Bus,EndSurvey: Observer. Подписка зарегистрирована в ObserverConfig
+            loop Для каждого подписчика completionEvents
+                Bus->>EndSurvey: onInvitationCompleted(event)
+            EndSurvey->>DB: findById(surveyId)
+            opt Опрос найден и активен
+                EndSurvey->>Query: pendingCount(surveyId)
+                Query-->>EndSurvey: count
+                opt count = 0
+                    EndSurvey->>DB: save(survey), статус COMPLETED
+                    EndSurvey->>Audit: recordSystem(SURVEY_COMPLETED)
+                end
+            end
+            EndSurvey-->>Bus: Обработка завершена
+            end
+            Bus-->>Ans: Возврат из publish
+            Ans-->>Pub: SubmitResponse
+            Pub-->>API: SubmitResponse
+            API-->>UI: 200 «Ответы сохранены»
+            UI-->>User: Подтверждение
+        end
     end

@@ -11,11 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-/**
- * Экспорт отчёта и удаление опроса после успешной выгрузки (FR-11).
- * Файл формируется до удаления; если генерация или удаление падают,
- * транзакция откатывается и данные не теряются.
- */
+
 @Service
 public class ResultExportService {
 

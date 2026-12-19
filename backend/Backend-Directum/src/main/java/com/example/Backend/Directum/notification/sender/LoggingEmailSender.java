@@ -13,7 +13,7 @@ public class LoggingEmailSender implements EmailSender {
 
     @Override
     public void send(EmailMessage message) {
-        // NFR-01: не логируем текст письма и полный email.
+        
         log.info("DEV email: subject={}, recipient={}", message.subject(), mask(message.to()));
     }
 

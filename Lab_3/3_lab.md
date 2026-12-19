@@ -28,9 +28,8 @@ output: word_document
   четыре Must-have нефункциональных требования (NFR-01 – NFR-04);
 * дополнительно закрыты FR-13, FR-15 – FR-19, FR-21 – FR-23 (360°, статусы рассылки,
   аудит, журнал событий, ручное удаление, часовой пояс, сводка по рассылке);
-* в коде применены 6 паттернов GoF: Strategy, Factory Method (две реализации),
-  Template Method, Decorator, Chain of Responsibility, Observer;
-* backend: 80 автоматических тестов (48 модульных + 32 интеграционных), все проходят;
+* в отчёте разобраны три паттерна GoF — Decorator, Observer и Bridge.
+* backend: 82 автоматических теста (50 модульных + 32 интеграционных), все проходят;
 * frontend: production-сборка Vite выполняется без ошибок;
 * система развёрнута и проверена через Docker Compose: PostgreSQL + Mailpit (SMTP) +
   Spring Boot + nginx + React SPA, `docker compose up -d` поднимает стенд «одной командой»;
@@ -58,7 +57,7 @@ output: word_document
 │   │   ├── scheduler/              # напоминания, expiry, retention, автоопросы
 │   │   ├── settings/               # настройки и ручной запуск job-ов
 │   │   └── common/                 # security, audit, error, config
-│   ├── src/test/java/...           # 48 unit + 32 integration
+│   ├── src/test/java/...           # 50 unit + 32 integration
 │   └── Dockerfile
 ├── frontend/                       # React 19 + TypeScript + MUI + Vite
 │   ├── src/pages/                  # 9 экранов
@@ -83,7 +82,7 @@ Backend — модульный монолит: единый процесс и е
 | Сотрудники | `user` | дерево подчинённости, импорт Excel | `EmployeeService`, `EmployeeHierarchyService`, `PoiEmployeeImportParser` |
 | Опросы | `survey` | CRUD, запуск, удаление, политика доступа | `SurveyService`, `SurveyFactory`, `SurveyLaunchService`*, `SurveyDeletionService` |
 | Шаблоны | `template` | библиотека шаблонов и вопросов | `TemplateService`, `Template`, `TemplateQuestion` |
-| Прохождение | `participation` | приглашения, ответы, публичные ссылки | `InvitationService`, `AnswerService`, `InvitationAccessService` |
+| Прохождение | `participation` | приглашения, ответы, публичные ссылки | `InvitationService`, `AnswerService`, `PublicSurveyService` |
 | Результаты | `results` | агрегация, RBAC-фильтрация, экспорт | `ResultsService`, `ResultAccessStrategy`, `ReportExporterFactory` |
 | Уведомления | `notification` | email, retry, журнал писем | `EmailService`, `RetryingEmailSender`, `SmtpEmailSender` |
 | Автоматизация | `automation` | правила, webhook, журнал событий | `AutomationService`, `AutomationSurveyCreator` |
@@ -116,8 +115,7 @@ HTTP → Controller (@RestController)
 * `user.service.EmployeeDirectory` — фасад справочника сотрудников для остальных модулей.
 * `participation.service.InvitationQueryService` / `AnswerQueryService` — read-модели,
   через которые `results` получает данные, не обращаясь к чужим репозиториям напрямую.
-* `notification` подписывается на события `participation` через Spring Events, а не
-  вызывает email-сервис из транзакции сохранения ответов.
+* `notification` подписывается на события `participation` через явную подписку в `ObserverConfig`.
 
 ### 2.4. Соответствие структурной схеме ЛР 2
 
@@ -158,7 +156,7 @@ HTTP → Controller (@RestController)
 
 | ID | Как реализовано | Где в коде | Проверка |
 |---|---|---|---|
-| **FR-01** | Публичная ссылка `/take/{token}`: токен ищется в БД, проверяются статус приглашения, статус и даты опроса; повторное прохождение и просрочка блокируются с `403`; после отправки — экран подтверждения | `PublicSurveyController`, `PublicSurveyService`, `InvitationAccessService`, `InvitationChecks`, `TakeSurveyPage.tsx` | `PublicSurveyApiIntegrationTest` (4), `InvitationChecksTest` (9) |
+| **FR-01** | Публичная ссылка `/take/{token}`: токен ищется в БД, проверяются статус приглашения, статус и даты опроса; повторное прохождение и просрочка блокируются с `403`; после отправки — экран подтверждения | `PublicSurveyController`, `PublicSurveyService`, `TakeSurveyPage.tsx` | `PublicSurveyApiIntegrationTest` (4), `PublicSurveyServiceTest` (9) |
 | **FR-02** | Создание опроса: тема ≥ 3 символов, обе даты обязательны, `endDate > startDate`; статус `DRAFT`/`READY`; после сохранения — переход к списку | `SurveyService.create`, `SurveyDtos.CreateSurveyRequest`, `CreateSurveyPage.tsx` | `SurveyApiIntegrationTest` (5) |
 | **FR-03** | Шаблоны как отдельная сущность; конструктор поддерживает 5 типов вопросов (`SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TEXT`, `SCALE`, `YES_NO`); применение шаблона копирует вопросы, не меняя исходный шаблон | `TemplateService`, `TemplateController`, `SurveyFactory`, `TemplatesPage.tsx`, `CreateSurveyPage.tsx` | `TemplateApiIntegrationTest` (3), `SurveyFactoryTest` (3) |
 | **FR-04** | Письмо с темой опроса, дедлайном и уникальной ссылкой; реальная отправка через SMTP (`SmtpEmailSender`), логирующий sender в dev; напоминания по cron; журнал `MailLog` со статусом и типом; ссылка из письма проверена сквозным тестом и вручную на Docker-стенде | `EmailService`, `SurveyLaunchEmailListener`, `SmtpEmailSender`, `LoggingEmailSender`, `RetryingEmailSender`, `ReminderJob`, `MailLogController` | `InvitationEmailIntegrationTest` (реальный SMTP через GreenMail), `RetryingEmailSenderTest` (4) |
@@ -170,7 +168,7 @@ HTTP → Controller (@RestController)
 | **FR-10** | Экспорт в DOCX/PDF: группировка по вопросам и респондентам, для 360° — по категориям оценивающих, анонимность сохраняется; проверка прав перед генерацией; файл формируется в памяти и отдаётся потоком | `ReportExporter`, `DocxReportExporter`, `PdfReportExporter`, `ReportExporterFactory`, `ResultExportService` | `ReportExporterFactoryTest` (2), `ReportExportersTest` (3), `ResultExportServiceTest` (3) |
 | **FR-11** | «Экспортировать и удалить»: файл генерируется первым, затем удаляются ответы → приглашения → опрос и вопросы; при ошибке генерации данные остаются; факт удаления пишется в аудит; ссылки перестают работать | `ResultExportService`, `SurveyDeletionService`, `ParticipationCleanupService`, `ParticipationCleanupPort` | `ResultExportDeleteIntegrationTest` (1, реальная H2-БД) |
 | **FR-12** | Срок хранения задаётся на уровне опроса или глобально (`app.retention.default-days`); `0` — хранить бессрочно; `RetentionJob` ежедневно удаляет завершённые/просроченные опросы и связанные данные, пишет аудит | `RetentionJob`, `SurveyDeletionService`, `application.yml` | `RetentionJobTest` (4) |
-| **FR-14** | Просроченный опрос нельзя открыть и сохранить ответы; `ExpiryJob` переводит опрос в `EXPIRED`, а ожидающие приглашения — в `EXPIRED`; напоминания не уходят после дедлайна | `InvitationChecks.DeadlineCheck`, `SurveyStateCheck`, `ExpiryJob`, `ReminderJob`, `PublicSurveyService` | `InvitationChecksTest` (9), `PublicSurveyApiIntegrationTest` (4) |
+| **FR-14** | Просроченный опрос нельзя открыть и сохранить ответы; `ExpiryJob` переводит опрос в `EXPIRED`, а ожидающие приглашения — в `EXPIRED`; напоминания не уходят после дедлайна | `ExpiryJob`, `ReminderJob`, `PublicSurveyService` | `PublicSurveyServiceTest` (9), `PublicSurveyApiIntegrationTest` (4) |
 
 ### 3.2. Нефункциональные требования
 
@@ -199,379 +197,447 @@ HTTP → Controller (@RestController)
 
 ## 4. Паттерны GoF в коде
 
-Подробный разбор с фрагментами кода — в `docs/PATTERNS.md`. Ниже — сводка для защиты.
+В разделе разобраны три паттерна GoF. Декоратор управляет повторными попытками отправки писем, наблюдатель связывает события с обработчиками, мост отделяет сценарий экспорта от формирования документа.
 
-### 4.1. Strategy — правила доступа к результатам
+### 4.1. Decorator — retry при отправке email
 
-**Проблема:** `/results` должен по-разному фильтровать данные для HR и руководителя.
-**Решение:** интерфейс `ResultAccessStrategy` с методами `supports`, `visibleEmployeeIds`,
-`canAccessSurvey`; реализации `HrResultAccessStrategy` (без ограничений) и
-`ManagerResultAccessStrategy` (обход подчинённых); `ResultAccessStrategyResolver`
-выбирает стратегию по роли. `ResultsService` работает только с интерфейсом.
+**Проблема:** отправка письма через SMTP может временно не сработать — сервер недоступен,
+сеть нестабильна, сработал таймаут. Нужно повторить попытку несколько раз с задержкой и
+залогировать каждую неудачу. При этом:
 
-**Что даёт:** новая роль или правило видимости — новый класс, а не правка сервиса.
-Закрывает FR-09 и NFR-01.
+- retry не должен быть вшит в `SmtpEmailSender` — иначе он смешивается с адаптацией к SMTP;
+- retry не должен находиться в `EmailService` — иначе бизнес-логика рассылки знает о
+  транспорте и повторных попытках;
+- в dev-режиме вместо SMTP используется `LoggingEmailSender`, и retry должен уметь
+  оборачивать **любой** отправитель, а не только SMTP.
 
-**Зачем нужен.** Видимость результатов — самостоятельное изменяемое правило, а не деталь
-построения отчёта. HR должен видеть все опросы, руководитель — только те, где он автор,
-является оцениваемым или среди приглашённых есть его подчинённые, а сотрудник не должен
-видеть агрегированные результаты вообще. `ResultAccessStrategy` описывает это семейство
-правил одним контрактом: `supports(role)` выбирает применимую стратегию,
-`visibleEmployeeIds(actor)` возвращает `null` для HR (без ограничений) либо множество ID
-подчинённых, а `canAccessSurvey(...)` проверяет доступ к конкретному опросу.
-`ResultsService` вызывает только эти методы и не содержит ветвлений по роли.
+**Решение:** паттерн Decorator (обёртка). Есть общий компонент `EmailSender`, конкретные
+отправители `SmtpEmailSender` и `LoggingEmailSender`, а `RetryingEmailSender` реализует тот
+же интерфейс, хранит внутри другой `EmailSender` и добавляет к его вызову политику retry.
 
-**Почему без него не обойтись.**
-- Если разнести проверки по `ResultsService`, контроллерам и экспорту, достаточно забыть
-  фильтр в одном из путей (`list`, `detail`, `export`) — и руководитель получит чужие
-  данные. Это прямое нарушение FR-09 и NFR-01, а не косметический дефект.
-- Список, детализация и экспорт проходят через один и тот же `canAccessSurvey` и
-  `visibleEmployeeIds`, поэтому файл не может содержать больше данных, чем разрешено на
-  экране: экспорт начинается с `detail(...)`, который выполняет ту же проверку.
-- Новая роль или правило (например, «наставник видит только своих mentee») добавляется
-  новым классом и регистрацией в `ResultAccessStrategyResolver`, а не правкой работающего
-  сервиса. Иначе каждая роль требовала бы изменения и повторного тестирования всех
-  сценариев результатов.
-- Стратегию легко подменить в тесте и проверить границы видимости; в
-  `ResultsApiIntegrationTest` отдельно проверяется, что руководитель не видит чужой опрос.
-
-### 4.2. Factory Method — экспорт и создание опроса
-
-**Экспорт:** `ReportExporter` — продукт, `DocxReportExporter` и `PdfReportExporter` —
-конкретные продукты, `ReportExporterFactory` собирает их в `EnumMap` по формату.
-`ResultExportService` не знает про POI/OpenPDF.
-
-**Создание опроса:** `SurveyFactory.createFromTemplate(...)` — единая точка создания
-опроса из шаблона: копирует вопросы, выставляет `READY`, цель 360°, ключ идемпотентности.
-Фабрику используют автосоздание (`AutomationSurveyCreator`) и наполнение демо-данных
-(`DataSeeder`); ручное создание в `SurveyService` собирает опрос из DTO, но обязано
-придерживаться тех же инвариантов.
-
-**Что даёт:** добавление формата или сценария создания не затрагивает клиентов фабрики.
-Закрывает FR-10, FR-06/FR-08.
-
-**Зачем нужна фабрика экспортёров.** Сценарий «экспортировать и удалить» опасен тем, что
-после генерации файла данные физически удаляются. Если бы `ResultExportService` сам
-выбирал между PDF и DOCX через `if/else` и напрямую зависел от POI и OpenPDF, добавление
-третьего формата затрагивало бы тот же метод, который удаляет опрос, — риск сломать FR-11
-при изменении FR-10. `ReportExporterFactory` отделяет выбор алгоритма от сценария: сервис
-получает готовый `ReportExporter` по формату и вызывает только `export(detail)`, а
-неизвестный формат централизованно превращается в `400`. Зависимости на библиотеки
-форматов остаются внутри экспортёров, поэтому замена POI/OpenPDF не затрагивает
-бизнес-логику.
-
-**Зачем нужна фабрика опросов.** `SurveyFactory.createFromTemplate(...)` фиксирует
-инварианты создания: проверяет наличие шаблона, копирует вопросы в порядке `orderIndex`
-с перенумерацией, выставляет `READY`, `deleteAfterExport`, цель 360° и `automationKey`.
-Без неё каждый новый сценарий (автосоздание, импорт, демо-данные) повторял бы эту сборку.
-Рассинхронизация означала бы опросы без вопросов или с нарушенным порядком, отсутствие
-`automationKey` ломало бы идемпотентность и порождало дубли, а разный `deleteAfterExport`
-давал бы разное поведение удаления после экспорта. Фабрика держит эти правила в одном
-месте, поэтому `SurveyFactoryTest` проверяет именно тот результат, который получит любой
-клиент фабрики.
-
-### 4.3. Template Method — фоновые задачи
-
-`AbstractScheduledJob.runGuarded()` задаёт скелет: замер времени → `execute()` →
-логирование успеха/ошибки. Подклассы `ReminderJob`, `ExpiryJob`, `RetentionJob`,
-`AutoSurveyJob` реализуют только `name()` и `execute()`.
-
-**Что даёт:** единая отказоустойчивость и логирование (NFR-03); ошибка одной задачи не
-останавливает планировщик.
-
-**Зачем нужен.** У всех регламентных заданий общая «обвязка»: замерить время, вызвать
-полезную работу, залогировать результат и не дать исключению остановить планировщик.
-Различается только сама работа. `AbstractScheduledJob.runGuarded()` фиксирует этот
-скелет, а `ReminderJob`, `ExpiryJob`, `RetentionJob` и `AutoSurveyJob` реализуют только
-`name()` и `execute()`. Те же методы `run()` вызываются и по cron, и вручную из
-`JobAdminController`, поэтому ручной запуск получает ту же защиту.
-
-**Почему без него не обойтись.**
-- Если каждый job пишет собственный `try/catch` и логирование, новый job легко добавить
-  без обработки ошибок. Исключение в `@Scheduled`-методе уйдёт в общий обработчик Spring
-  без контекста задания (`name`, `processed`, `durationMs`), а часть заданий может вообще
-  не логировать результат — это нарушение NFR-03.
-- Единый формат лога (`job`, `processed`, `durationMs`) позволяет сравнивать задания и
-  замечать деградацию; при копировании кода формат неизбежно разъедется.
-- Добавление задания — это новый подкласс с `name()`/`execute()` и `@Scheduled`-методом,
-  вызывающим `runGuarded()`; базовый класс и остальные задания не меняются.
-- Шаблонный метод уместен потому, что порядок шагов фиксирован, а вариативна только
-  полезная работа. В отличие от Strategy, здесь изменение идёт через наследование, и
-  базовый класс контролирует последовательность «замер → работа → лог».
-
-### 4.4. Decorator — retry для email
-
-`EmailSender` — компонент; `SmtpEmailSender` и `LoggingEmailSender` — конкретные
-компоненты; `RetryingEmailSender` оборачивает любой из них и повторяет отправку до
-`maxAttempts`. Сборка в `EmailConfig`:
+**Общий компонент и конкретные отправители:**
 
 ```java
-EmailSender base = properties.getMail().isEnabled()
-        ? new SmtpEmailSender(mailSender, properties.getMail().getFrom())
-        : new LoggingEmailSender();
-return new RetryingEmailSender(base, maxAttempts, retryDelayMs);
+public interface EmailSender {
+    void send(EmailMessage message) throws Exception;
+}
 ```
 
-**Что даёт:** retry-политика не «протекает» в бизнес-логику; после исчерпания попыток
-`EmailService` фиксирует `FAILED` и оставляет приглашение для повторной отправки.
+`EmailSender` — порт отправки письма. `SmtpEmailSender` реализует его через
+`JavaMailSender` и реально отправляет письмо. `LoggingEmailSender` используется, когда
+`APP_MAIL_ENABLED=false`: письма никуда не уходят, но факт отправки пишется в лог, причём
+адрес маскируется, а тело письма не логируется.
 
-### 4.5. Chain of Responsibility — проверка ссылки
+**Декоратор с retry:**
 
-`InvitationAccessService` строит цепочку: `TokenResolvedCheck` → `NotCompletedCheck` →
-`SurveyStateCheck` → `StartDateCheck` → `DeadlineCheck`. Каждое звено либо выбрасывает
-`ApiException.forbidden(...)`, либо передаёт управление дальше.
+```java
+public class RetryingEmailSender implements EmailSender {
 
-**Что даёт:** одинаковые проверки для `GET` и `POST` публичного прохождения, разный
-текст ошибок, простое добавление нового условия. Закрывает FR-01 и FR-14.
+    private static final Logger log = LoggerFactory.getLogger(RetryingEmailSender.class);
 
-### 4.6. Observer — события запуска и завершения
+    private final EmailSender delegate;
+    private final int maxAttempts;
+    private final long delayMs;
 
-`SurveyLaunchService` и `AnswerService` публикуют `SurveyLaunchedEvent` и
-`InvitationCompletedEvent` через `ApplicationEventPublisher`. Подписчики:
-`SurveyLaunchEmailListener` (`@TransactionalEventListener(AFTER_COMMIT)` + `@Async`),
-`SurveyCompletionListener`, `AuditEventListener`.
+    public RetryingEmailSender(EmailSender delegate, int maxAttempts, long delayMs) {
+        this.delegate = delegate;
+        this.maxAttempts = Math.max(1, maxAttempts);
+        this.delayMs = Math.max(0, delayMs);
+    }
 
-**Что даёт:** письма уходят только после коммита, сбой SMTP не откатывает запуск или
-ответы; завершение последнего приглашения переводит опрос в `COMPLETED` без жёсткой
-связи сервисов. Закрывает FR-04, FR-15, NFR-03.
+    @Override
+    public void send(EmailMessage message) throws Exception {
+        Exception last = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                delegate.send(message);
+                return;
+            } catch (Exception ex) {
+                last = ex;
+                log.warn("Email send attempt {}/{} failed: {}",
+                        attempt, maxAttempts, ex.getClass().getSimpleName());
+                if (attempt < maxAttempts && delayMs > 0) {
+                    try {
+                        Thread.sleep(delayMs);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw interrupted;
+                    }
+                }
+            }
+        }
+        throw last == null ? new IllegalStateException("Email send failed") : last;
+    }
+}
+```
+
+Что здесь важно:
+
+- `RetryingEmailSender` реализует **тот же** интерфейс `EmailSender`, что и оборачиваемый
+  объект. Для клиента это просто `EmailSender`, он не знает, что внутри обёртка.
+- Поле `delegate` хранит любой `EmailSender` — `SmtpEmailSender`, `LoggingEmailSender` или
+  другой декоратор. Декоратор не зависит от конкретного класса.
+- В конструкторе параметры нормализуются: `maxAttempts` не меньше 1, `delayMs` не меньше 0.
+- `send(...)` пытается вызвать `delegate.send(message)` не более `maxAttempts` раз. При
+  успехе управление сразу возвращается.
+- При ошибке сохраняется последнее исключение, пишется предупреждение с номером попытки и
+  **классом** ошибки — без текста письма и без тела исключения
+- Перед следующей попыткой выполняется `Thread.sleep(delayMs)`. Если поток прервали,
+  флаг прерывания восстанавливается, и исключение пробрасывается дальше.
+- Если все попытки исчерпаны, наружу выбрасывается последнее исключение. Это важно:
+  `EmailService` должен узнать, что письмо не отправлено, и зафиксировать `FAILED`.
+
+**Сборка декоратора — обычный класс, вызываемый явно:**
+
+```java
+public final class EmailConfig {
+
+    private EmailConfig() {
+    }
+
+    public static EmailSender create(JavaMailSender mailSender, AppProperties properties) {
+        EmailSender base = properties.getMail().isEnabled()
+                ? new SmtpEmailSender(mailSender, properties.getMail().getFrom())
+                : new LoggingEmailSender();
+        return new RetryingEmailSender(base,
+                properties.getMail().getMaxAttempts(),
+                properties.getMail().getRetryDelayMs());
+    }
+}
+```
+
+Вызов — в конструкторе `EmailService`:
+
+```java
+public EmailService(JavaMailSender mailSender,
+                    InvitationQueryService invitationQueryService,
+                    InvitationService invitationService,
+                    MailLogRepository mailLogRepository,
+                    AppProperties properties) {
+    this.emailSender = EmailConfig.create(mailSender, properties);
+    ...
+}
+```
+
+Здесь видна композиция: сначала выбирается базовый отправитель (SMTP или логирование), а
+затем он **оборачивается** в `RetryingEmailSender`. `EmailConfig` — не Spring-бин, а обычный
+класс с фабричным методом; он вызывается явно в одном месте. Поле `emailSender` в
+`EmailService` при этом остаётся типом-интерфейсом `EmailSender`, поэтому сервис не знает ни
+о декораторе, ни о том, какой транспорт выбран.
+
+**Использование в `EmailService`:**
+
+```java
+try {
+    emailSender.send(new EmailMessage(invitation.getEmployee().getEmail(), subject, body));
+    mailLog.setStatus(MailStatus.SENT);
+    mailLogRepository.save(mailLog);
+    if (markSent) {
+        invitationService.markSent(invitation);
+    } else {
+        invitationService.markReminded(invitation);
+    }
+    return true;
+} catch (Exception ex) {
+    log.warn("Email delivery failed: invitationId={}, type={}, error={}",
+            invitation.getId(), type, ex.getClass().getSimpleName());
+    mailLog.setStatus(MailStatus.FAILED);
+    mailLog.setError(ex.getClass().getSimpleName());
+    mailLogRepository.save(mailLog);
+    return false;
+}
+```
+
+`EmailService` вызывает `emailSender.send(...)` ровно один раз. Если декоратор смог
+отправить письмо со второй или третьей попытки, для `EmailService` это обычный успех: в
+`MailLog` пишется `SENT`, приглашение переводится в `SENT` или `REMINDED`. Если все попытки
+провалились, декоратор пробрасывает исключение, и `EmailService` фиксирует `FAILED` с именем
+класса ошибки; приглашение при этом не считается отправленным и может быть обработано
+повторно.
+
+**Почему Decorator, а не изменение классов или наследование.**
+
+- Retry применяется к **любой** реализации `EmailSender`, включая dev-логирование. Не нужно
+  создавать `RetryingSmtpEmailSender`, `RetryingLoggingEmailSender` и комбинации для других
+  отправителей.
+- `SmtpEmailSender` и `LoggingEmailSender` не меняются: каждый отвечает только за свой способ
+  доставки. `RetryingEmailSender` отвечает только за количество попыток и задержку.
+- `EmailService` не знает о retry: его код одинаков для SMTP и логирования. Политика
+  повторных попыток не протекает в бизнес-логику рассылки.
+- Декораторы можно наслаивать: при необходимости `RetryingEmailSender` можно обернуть,
+  например, в декоратор метрик или дополнительного логирования, не меняя существующие
+  классы.
+- Чтобы подключить новый транспорт, нужно реализовать `EmailSender` и обновить выбор в `EmailConfig.create`. Логика повторов останется общей.
+
+**Проверка.** В `RetryingEmailSenderTest` декоратор оборачивает лямбда-реализацию
+`EmailSender` и проверяет четыре сценария: успех с первой попытки, успех с третьей попытки
+при `maxAttempts=5`, проброс последнего исключения после исчерпания попыток и нормализацию
+`maxAttempts=0` до одной попытки. В `InvitationEmailIntegrationTest` проверяется уже
+сквозной сценарий с реальным SMTP: письмо доставляется, ссылка открывается, ответы
+сохраняются.
+
+**Ограничения.** Во время задержки `Thread.sleep` занимает поток. Декоратор повторяет попытку при любом `Exception`, включая постоянные ошибки конфигурации. Если SMTP-сервер принял письмо, но подтверждение потерялось, повтор может привести к дубликату.
+
+### 4.2. Observer — события запуска опроса и завершения прохождения
+
+**Задача.** После сохранения ответов нужно проверить, остались ли открытые приглашения.
+За ответы отвечает `AnswerService`, за закрытие опроса — `SurveyCompletionListener`.
+Как связать их, чтобы сервису не приходилось перечислять все действия после ответа?
+
+**Принцип работы.** Для каждого типа события создаётся свой объект `Subject`.
+Он хранит список подписчиков. При публикации события он проходит по списку и
+передаёт каждому подписчику один и тот же объект. Весь механизм виден в
+`common/events/Subject.java`.
+
+```java
+public final class Subject<T> {
+    private final List<Consumer<T>> observers = new CopyOnWriteArrayList<>();
+
+    public void subscribe(Consumer<T> observer) {
+        observers.add(observer);
+    }
+
+    public void publish(T event) {
+        for (Consumer<T> observer : observers) {
+            observer.accept(event);
+        }
+    }
+}
+```
+
+Здесь `T` обозначает тип события, а `Consumer<T>` — действие, принимающее такое событие.
+Вызов `accept(event)` запускает сохранённое действие. Список можно безопасно читать
+из нескольких потоков. Подписки создаются при запуске приложения и действуют до его остановки.
+
+**Где подключаются наблюдатели.** При старте приложения `ApplicationEvents` создаёт
+один объект `ObserverConfig`. В нём есть три объекта `Subject`, по одному на тип события.
+Когда слушатели готовы, конструктор `ApplicationEvents.Startup` явно вызывает метод регистрации.
+
+```java
+events.observers.register(audit, completion, mail, executor);
+```
+
+В `common/config/ObserverConfig.java` метод `register` добавляет три подписки.
+
+```java
+auditEvents.subscribe(audit::onAuditEvent);
+completionEvents.subscribe(completion::onInvitationCompleted);
+launchEvents.subscribe(event -> AfterCommit.run(() ->
+        executor.execute(() -> mail.onSurveyLaunched(event))));
+```
+
+**Пример прохождения опроса.** Конструктор `AnswerService` сохраняет ссылку
+на второй объект из этого же набора.
+
+```java
+this.eventPublisher = events.observers.completionEvents;
+```
+
+Запись `completion::onInvitationCompleted` сохраняет ссылку на метод. В этот момент
+проверка ещё не выполняется. Когда сотрудник отправляет ответы, `AnswerService`
+публикует событие через тот же объект, полученный в конструкторе.
+
+```java
+eventPublisher.publish(new InvitationCompletedEvent(invitation.getId(), survey.getId()));
+```
+
+1. Метод `publish` перебирает подписчиков и вызывает `onInvitationCompleted(event)`.
+2. Слушатель загружает опрос. Если опрос активен, слушатель проверяет число ожидающих приглашений.
+3. Если их осталось ноль, слушатель устанавливает статус `COMPLETED`, сохраняет время
+   завершения и вызывает `AuditService.recordSystem`.
+4. Сервис аудита публикует отдельное событие `AuditEvent`. Его подписчик сохраняет запись в журнале.
+
+**Подписки в приложении**
+
+| Издатель | Событие | Подписанный метод | Когда выполняется |
+|---|---|---|---|
+| `AnswerService` | `InvitationCompletedEvent` | `SurveyCompletionListener.onInvitationCompleted` | Сразу при сохранении ответов |
+| `AuditService` | `AuditEvent` | `AuditEventListener.onAuditEvent` | Сразу при публикации |
+| `SurveyLaunchService` | `SurveyLaunchedEvent` | `SurveyLaunchEmailListener.onSurveyLaunched` | В фоновом потоке после успешного сохранения запуска |
+
+**Почему письма отправляются позже.** Если сотрудник получит письмо до сохранения
+опроса, при откате операции ссылка окажется недействительной. Поэтому при запуске
+опроса подписчик сразу регистрирует отложенное действие через `AfterCommit`.
+Только после успешного завершения транзакции действие ставит рассылку в очередь
+пула потоков. При откате или вне транзакции задача не создаётся.
+Если `sendEmails` выключен, почтовый слушатель пропускает отправку.
+
+**Роль Spring.** Spring создаёт объекты, передаёт зависимости и сообщает об исходе
+транзакции. Все подписки перечислены в `ObserverConfig` явными вызовами `subscribe`.
+Сам класс `Subject` использует только стандартную библиотеку Java.
+
+**Расширение и проверка.** Сейчас на каждый тип события подписано одно действие.
+Чтобы подключить второе, достаточно ещё раз вызвать `subscribe` у того же объекта.
+В `ObserverTest.publishesToBothSubscribers` два подписчика получают одну публикацию
+без запуска приложения. Второй тест проверяет постановку рассылки в очередь при
+успешном завершении транзакции, откате и отсутствии транзакции.
+
+**Ограничения.** Если синхронный обработчик выбрасывает исключение, обход прерывается.
+Ошибка записи аудита может привести к откату основной операции. Фоновая рассылка
+выполняется после сохранения опроса. Очередь хранится в памяти, поэтому при остановке
+процесса незавершённые задачи могут потеряться.
+
+### 4.3. Bridge — экспорт отчётов в PDF и DOCX
+
+**Мост между сценарием и форматом.** `ResultExportService` управляет получением
+результатов, выдачей файла и удалением по запросу. Содержимое документа он поручает
+объекту с интерфейсом `ReportExporter`. Вызов одинаков для обычного экспорта
+и экспорта с удалением.
+
+```java
+byte[] content = exporterFactory.get(format).export(detail);
+```
+
+| Роль | Класс | Ответственность |
+|---|---|---|
+| Абстракция | `ResultExportService` | Определяет порядок действий при экспорте |
+| Интерфейс реализации | `ReportExporter` | Принимает данные отчёта и возвращает байты документа |
+| Реализации | `PdfReportExporter`, `DocxReportExporter` | Формируют PDF и DOCX |
+| Реестр | `ReportExporterFactory` | Возвращает готовый объект по формату |
+
+**Граница независимости.** Можно изменить правила удаления без правок в экспортёрах
+или изменить оформление PDF без правок в сценарии экспорта. Это упрощённый вариант
+Bridge. Сценарии разделены флагом `deleteAfterExport` внутри одного сервиса.
+При добавлении формата нужно также обновить расширение и MIME-тип в сервисе,
+перечисление форматов и клиентский интерфейс.
 
 ---
 
 ## 5. UML-диаграммы последовательности
 
-Для команды из двух человек требовались две диаграммы; дополнительно приведена третья —
-для сценария экспорта с удалением, так как он наиболее показателен для FR-11.
+Нажмите на изображение, чтобы открыть его в полном размере. В браузере используйте
+**Ctrl + колёсико мыши** для изменения масштаба. Для увеличения без потери чёткости
+откройте векторную версию по ссылке под изображением.
 
-### 5.1. Запуск опроса и email-рассылка (FR-04, FR-15)
+Номер каждого пункта совпадает с номером стрелки. В блоке `alt` выполняется одна
+из альтернативных ветвей, в `opt` — действия при указанном условии, в `loop` — повторяющиеся действия.
 
-![Диаграмма последовательности: запуск опроса](./diagrams/seq-survey-launch.png)
+### 5.1. Прохождение опроса сотрудником 
 
-Исходник диаграммы: `diagrams/seq-survey-launch.mmd` (Mermaid), растровая версия — PNG.
+[![Прохождение опроса сотрудником](./diagrams/seq-participation.png)](./diagrams/seq-participation.png)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor HR
-    participant UI as React SPA
-    participant API as SurveyController
-    participant Launch as SurveyLaunchService
-    participant Inv as InvitationService
-    participant DB as Survey/Invitation Repository
-    participant Bus as ApplicationEventPublisher
-    participant Listener as SurveyLaunchEmailListener
-    participant Mail as EmailService
-    participant Sender as RetryingEmailSender
-    participant SMTP as SmtpEmailSender
-    participant Log as MailLogRepository
+[Открыть векторную версию (SVG)](./diagrams/seq-participation.svg)
 
-    HR->>UI: Выбирает участников и нажимает «Запустить»
-    UI->>API: POST /surveys/{id}/launch
-    API->>Launch: launch(id, request, actor)
-    Launch->>DB: проверка статуса DRAFT/READY и наличия вопросов
-    Launch->>Inv: createForSurvey(survey, participants)
-    Inv->>DB: save invitations (INVITED, UUID-токены)
-    Launch->>DB: survey.status = ACTIVE
-    Launch->>Bus: publish SurveyLaunchedEvent(invitationIds, sendEmails)
-    Note over Bus,Listener: подписка срабатывает после COMMIT
-    Bus-->>Listener: onSurveyLaunched(event)
-    loop по каждому приглашению
-        Listener->>Mail: sendInvitation(invitationId)
-        Mail->>Sender: send(message)
-        Sender->>SMTP: попытка отправки
-        alt SMTP недоступен
-            Sender->>Sender: повтор до maxAttempts
-        end
-        Sender-->>Mail: успех / исключение
-        Mail->>Log: save MailLog(SENT/FAILED, type=INVITATION)
-        Mail->>DB: invitation.status = SENT
-    end
-    Launch-->>API: LaunchResponse(invitationsGenerated)
-    API-->>UI: 200 OK
-    UI-->>HR: «Опрос запущен, приглашений: N»
-```
+**Открытие формы и проверка токена**
 
-**Ход сценария (номера совпадают с автонумерацией на диаграмме):**
+1. Сотрудник открывает персональную ссылку `/take/{token}` из письма.
+2. Страница `TakeSurveyPage` запрашивает форму через `GET /api/public/surveys/take/{token}`.
+3. Контроллер `PublicSurveyController` передаёт токен в `PublicSurveyService.get(token)`.
+4. Сервис вызывает собственный метод `requireAvailable(token)`.
+5. Метод запрашивает приглашение через `InvitationRepository.findByToken(token)`.
+6. Репозиторий возвращает найденное приглашение в `Optional` или пустой `Optional`, если токен неизвестен.
+7. Сервис проверяет наличие приглашения, его статус, наличие и активность опроса, дату начала и срок окончания. Первая нарушенная проверка определяет причину отказа.
 
-1. HR выбирает участников и нажимает «Запустить» в интерфейсе.
-2. SPA отправляет `POST /surveys/{id}/launch`.
-3. Контроллер передаёт управление `SurveyLaunchService.launch(...)`.
-4. Сервис проверяет, что опрос находится в `DRAFT`/`READY` и содержит вопросы.
-5. Для выбранных участников вызывается `InvitationService.createForSurvey(...)`.
-6. Приглашения сохраняются со статусом `INVITED` и уникальными UUID-токенами.
-7. Опрос переводится в статус `ACTIVE`.
-8. Публикуется `SurveyLaunchedEvent` со списком приглашений и флагом рассылки.
-9. Подписчик получает событие только после коммита транзакции — это фиксирует блок `Note`.
-10. В цикле по приглашениям `EmailService` начинает отправку конкретного письма.
-11. Письмо передаётся в `RetryingEmailSender`.
-12. Декоратор выполняет попытку отправки через `SmtpEmailSender`.
-13. Если SMTP недоступен, попытка повторяется до `maxAttempts` — это ветка `alt`.
-14. Результат (успех или исключение) возвращается в `EmailService`.
-15. В `MailLog` сохраняется запись `SENT` или `FAILED` с типом `INVITATION`.
-16. При успехе приглашение переводится в `SENT`; при ошибке остаётся в `INVITED`.
-17. После обработки приглашений сервис возвращает `LaunchResponse`.
-18. API отвечает `200 OK`.
-19. SPA показывает HR сообщение «Опрос запущен, приглашений: N».
+**Если ссылка недоступна, выполняются шаги 8–9. При успешной проверке сценарий продолжается с шага 10.**
 
-Пункты 10–16 повторяются для каждого приглашения (блок `loop`), а пункт 13 выполняется только при сбое SMTP. На диаграмме ответ (17–19) показан после рассылки; в коде подписчик асинхронный, поэтому HTTP-ответ может вернуться раньше, чем завершится отправка последнего письма. Статусы `MailLog` и приглашений при этом обновятся независимо.
+8. `PublicSurveyService` выбрасывает `ApiException.forbidden` с причиной отказа.
+9. `GlobalExceptionHandler` формирует ответ HTTP 403. Браузер получает сообщение об ошибке без вопросов опроса.
 
-### 5.2. Прохождение опроса сотрудником (FR-01, FR-14, FR-15)
+**Получение вопросов и отправка ответов**
 
-![Диаграмма последовательности: прохождение опроса](./diagrams/seq-participation.png)
+10. Сервис возвращает контроллеру `PublicSurveyDto` с данными опроса и упорядоченным списком вопросов.
+11. Контроллер отвечает HTTP 200. Страница отображает форму.
+12. Сотрудник заполняет форму и нажимает «Отправить».
+13. Страница отправляет ответы через `POST /api/public/surveys/take/{token}`.
+14. Контроллер вызывает `PublicSurveyService.submit(token, request)`.
+15. Сервис повторно вызывает `requireAvailable(token)`, поскольку доступ мог измениться за время заполнения формы.
+16. Сервис заново запрашивает приглашение по токену в репозитории.
+17. Репозиторий возвращает актуальное приглашение либо пустой результат.
+18. Сервис повторно проверяет статусы и даты. Если время окончания уже наступило, отправка запрещена.
 
-Исходник диаграммы: `diagrams/seq-participation.mmd` (Mermaid), растровая версия — PNG.
+**Если доступ утрачен, выполняются шаги 19–20. При сохранении доступа сценарий продолжается с шага 21.**
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Employee as Сотрудник
-    participant Browser as Браузер (TakeSurveyPage)
-    participant API as PublicSurveyController
-    participant Public as PublicSurveyService
-    participant Access as InvitationAccessService
-    participant Chain as InvitationChecks
-    participant Answer as AnswerService
-    participant Inv as InvitationService
-    participant DB as Answer/Invitation Repository
-    participant Bus as ApplicationEventPublisher
-    participant Completion as SurveyCompletionListener
+19. Сервис выбрасывает `ApiException.forbidden` до передачи ответов на сохранение.
+20. Обработчик ошибок возвращает HTTP 403. Ответы сотрудника не сохраняются.
 
-    Employee->>Browser: Открывает ссылку /take/{token}
-    Browser->>API: GET /public/surveys/take/{token}
-    API->>Public: get(token)
-    Public->>Access: requireAvailable(token)
-    Access->>Chain: TokenResolved → NotCompleted → SurveyState → StartDate → Deadline
-    alt токен не найден / пройден / истёк / опрос не активен
-        Chain-->>Access: ApiException.forbidden
-        Access-->>API: 403
-        API-->>Browser: сообщение об ошибке
-    else проверки пройдены
-        Chain-->>Access: ok
-        Access-->>Public: Invitation
-        Public-->>API: вопросы опроса
-        API-->>Browser: 200 PublicSurveyDto
-        Employee->>Browser: Заполняет форму и отправляет
-        Browser->>API: POST /public/surveys/take/{token}
-        API->>Answer: submit(token, answers)
-        Answer->>Access: requireAvailable(token) — повторная проверка
-        Answer->>Answer: валидация типов, обязательности, вариантов
-        Answer->>DB: save answers
-        Answer->>Inv: markCompleted(invitation)
-        Inv->>DB: invitation.status = COMPLETED
-        Answer->>Bus: publish InvitationCompletedEvent
-        Bus-->>Completion: onInvitationCompleted(event)
-        Completion->>DB: если pending = 0 → survey.status = COMPLETED
-        Answer-->>API: SubmitResponse
-        API-->>Browser: 200 «Ответы сохранены»
-        Browser-->>Employee: экран подтверждения
-    end
-```
+**Сохранение корректных ответов**
 
-**Ход сценария (номера совпадают с автонумерацией на диаграмме):**
+21. `PublicSurveyService` передаёт проверенное приглашение и ответы в `AnswerService.submit(invitation, request)`.
+22. `AnswerService` проверяет принадлежность вопросов опросу, отсутствие повторов, обязательные поля и допустимость значений. Из корректных данных он формирует объекты ответов.
+23. Сервис передаёт подготовленные ответы в `AnswerRepository.saveAll(answers)`.
+24. Сервис вызывает `InvitationService.markCompleted(invitation)`, чтобы отметить прохождение по этой ссылке.
+25. `InvitationService` сохраняет приглашение со статусом `COMPLETED`. У остальных участников ещё могут оставаться открытые приглашения.
 
-1. Сотрудник открывает ссылку `/take/{token}` из письма.
-2. Браузер запрашивает `GET /public/surveys/take/{token}`.
-3. Контроллер вызывает `PublicSurveyService.get(token)`.
-4. Сервис запрашивает доступ через `InvitationAccessService.requireAvailable(token)`.
-5. `InvitationChecks` последовательно проверяет токен, отсутствие завершения, состояние опроса, дату старта и дедлайн.
-6. **Ветка ошибки (`alt`):** любая неуспешная проверка приводит к `ApiException.forbidden`.
-7. Исключение преобразуется в HTTP-ответ `403`.
-8. Браузер получает сообщение об ошибке; данные опроса не раскрываются.
-9. **Успешная ветка (`else`):** все проверки пройдены, цепочка возвращает `ok`.
-10. `InvitationAccessService` возвращает найденное приглашение.
-11. `PublicSurveyService` формирует DTO с вопросами опроса.
-12. Браузер получает `200` и `PublicSurveyDto`.
-13. Сотрудник заполняет форму и нажимает «Отправить».
-14. Браузер отправляет `POST /public/surveys/take/{token}`.
-15. Контроллер вызывает `AnswerService.submit(token, answers)`.
-16. Доступность приглашения проверяется повторно — защита от повторной отправки и гонок.
-17. Ответы валидируются по типам, обязательности и допустимым вариантам.
-18. Ответы сохраняются в БД.
-19. Приглашение помечается завершённым через `InvitationService.markCompleted(...)`.
-20. В БД фиксируется статус `COMPLETED`.
-21. Публикуется `InvitationCompletedEvent`.
-22. Подписчик `SurveyCompletionListener` получает событие.
-23. Если незавершённых приглашений не осталось, опрос переводится в `COMPLETED`.
-24. `AnswerService` возвращает `SubmitResponse`.
-25. API отвечает `200` с сообщением «Ответы сохранены».
-26. Браузер показывает сотруднику экран подтверждения.
+**Уведомление наблюдателя и завершение опроса**
 
-Пункты 6–8 и 9–26 — взаимоисключающие ветки. Если повторная проверка на шаге 16 не пройдена (например, ссылку уже использовали в параллельном запросе), сотрудник получит такой же `403`, как в ветке 6–8.
+26. `AnswerService` публикует через `Subject` событие `InvitationCompletedEvent` с идентификаторами приглашения и опроса.
+27. `Subject` передаёт событие подписчикам. В этом сценарии зарегистрирован метод `SurveyCompletionListener.onInvitationCompleted(event)`.
+28. Слушатель запрашивает опрос по идентификатору из события. Если опрос отсутствует или уже не активен, обработка переходит к шагу 33.
+29. Для активного опроса слушатель вызывает `InvitationQueryService.pendingCount(surveyId)`.
+30. Сервис возвращает количество ожидающих приглашений. Если оно больше нуля, шаги 31–32 пропускаются.
+31. При нулевом остатке слушатель устанавливает статус опроса `COMPLETED`, фиксирует время завершения и сохраняет опрос.
+32. Слушатель вызывает `AuditService.recordSystem`, чтобы зарегистрировать действие `SURVEY_COMPLETED`.
+33. Слушатель завершает обработку и возвращает управление объекту `Subject`.
+34. После вызова всех подписчиков метод `publish` возвращает управление в `AnswerService`.
 
-### 5.3. Экспорт с удалением (FR-10, FR-11)
+**Подтверждение сотруднику**
 
-![Диаграмма последовательности: экспорт с удалением](./diagrams/seq-export-delete.png)
+35. `AnswerService` возвращает в `PublicSurveyService` объект `SubmitResponse` с сообщением и названием опроса.
+36. `PublicSurveyService` передаёт результат контроллеру.
+37. Контроллер возвращает браузеру HTTP 200 с сообщением «Ответы сохранены».
+38. Страница показывает сотруднику подтверждение прохождения опроса.
 
-Исходник диаграммы: `diagrams/seq-export-delete.mmd` (Mermaid), растровая версия — PNG.
+### 5.2. Экспорт файла с удалением данных 
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor HR
-    participant UI as ResultsPage
-    participant API as ResultController
-    participant Export as ResultExportService
-    participant Results as ResultsService
-    participant Strategy as ResultAccessStrategy
-    participant Factory as ReportExporterFactory
-    participant Doc as Pdf/DocxReportExporter
-    participant Delete as SurveyDeletionService
-    participant Cleanup as ParticipationCleanupService
-    participant DB as Survey/Invitation/Answer Repository
-    participant Audit as AuditService
+[![Экспорт файла с удалением данных](./diagrams/seq-export-delete.png)](./diagrams/seq-export-delete.png)
 
-    HR->>UI: «Экспортировать и удалить» (PDF/DOCX)
-    UI->>API: POST /results/{surveyId}/export?format=PDF&delete=true
-    API->>Export: export(surveyId, format, true, actor)
-    Export->>Results: detail(surveyId, actor)
-    Results->>Strategy: resolve(actor) + canAccessSurvey(...)
-    alt нет прав
-        Strategy-->>Results: false
-        Results-->>Export: ApiException.forbidden
-        Export-->>API: 403
-    else права есть
-        Results-->>Export: SurveyResultDetail
-        Export->>Factory: get(format)
-        Factory-->>Export: ReportExporter
-        Export->>Doc: export(detail)
-        Doc-->>Export: byte[] (файл в памяти)
-        Export->>Delete: delete(surveyId, "EXPORTED")
-        Delete->>Cleanup: deleteAllForSurvey(surveyId)
-        Cleanup->>DB: delete answers → flush
-        Cleanup->>DB: delete invitations → flush
-        Delete->>DB: delete survey (cascade questions)
-        Delete->>Audit: record SURVEY_DELETED
-        Export-->>API: ExportFile(content, filename)
-        API-->>UI: 200 + Content-Disposition
-        UI-->>HR: файл скачан, опрос удалён
-    end
-```
+[Открыть векторную версию (SVG)](./diagrams/seq-export-delete.svg)
 
-**Ход сценария (номера совпадают с автонумерацией на диаграмме):**
+**Подтверждение операции и загрузка данных**
 
-1. HR нажимает «Экспортировать и удалить» и выбирает формат PDF или DOCX.
-2. SPA вызывает `POST /results/{surveyId}/export?format=PDF&delete=true`.
-3. Контроллер передаёт запрос в `ResultExportService.export(...)`.
-4. Сервис сначала запрашивает детализацию через `ResultsService.detail(...)`.
-5. `ResultsService` определяет политику доступа через `ResultAccessStrategy` и проверяет права.
-6. **Ветка «нет прав» (`alt`):** стратегия возвращает `false`.
-7. `ResultsService` выбрасывает `ApiException.forbidden`.
-8. API возвращает `403`; экспорт и удаление не выполняются.
-9. **Ветка «права есть» (`else`):** `ResultsService` возвращает `SurveyResultDetail`.
-10. `ResultExportService` запрашивает экспортёр по формату у `ReportExporterFactory`.
-11. Фабрика возвращает нужную реализацию — `PdfReportExporter` или `DocxReportExporter`.
-12. Экспортёр формирует документ по детализации результатов.
-13. Документ возвращается как `byte[]`: файл собирается в памяти.
-14. Только после успешной генерации вызывается `SurveyDeletionService.delete(...)`.
-15. Удаление связанных данных делегируется `ParticipationCleanupService`.
-16. Сначала удаляются ответы, затем выполняется `flush`.
-17. Затем удаляются приглашения, снова выполняется `flush`.
-18. После этого удаляется сам опрос; вопросы удаляются каскадно.
-19. В аудит записывается событие `SURVEY_DELETED`.
-20. `ResultExportService` возвращает файл и имя файла.
-21. API отдаёт `200` с заголовком `Content-Disposition`.
-22. Браузер скачивает файл, HR видит, что опрос удалён.
+1. HR или руководитель нажимает «Экспорт и удаление» на странице `ResultsPage`.
+2. Браузер предупреждает пользователя о необратимости удаления и запрашивает подтверждение.
+3. Пользователь подтверждает действие. При отмене сценарий заканчивается до отправки запроса.
+4. Страница вызывает `POST /api/results/{surveyId}/export?format=DOCX&delete=true`. Для этой кнопки в интерфейсе задан формат DOCX.
+5. `ResultController` передаёт идентификатор опроса, формат, признак удаления и текущего пользователя в `ResultExportService.export`.
+6. Сервис экспорта вызывает `SurveyService.require(surveyId)`, чтобы получить опрос и его настройки.
+7. `SurveyService` возвращает объект `Survey` с настройкой удаления после экспорта.
+8. Сервис экспорта запрашивает данные отчёта через `ResultsService.detail(surveyId, actor)`.
 
-Порядок шагов 12–14 принципиален: сначала файл, потом удаление. Если генерация на шагах 12–13 завершится ошибкой, шаги 14–19 не выполнятся и данные останутся в системе. Шаги 16–18 обеспечивают корректный порядок удаления с учётом внешних ключей.
+**Проверка прав доступа**
+
+9. `ResultsService` вызывает `ResultAccessStrategyResolver.resolve(actor)`, чтобы выбрать правила доступа по роли пользователя.
+10. Резолвер возвращает реализацию `ResultAccessStrategy` для HR или руководителя.
+11. `ResultsService` запрашивает опрос через `SurveyService.require`, затем загружает его приглашения для проверки прав.
+12. Метод `canAccessSurvey(actor, survey, invitations)` определяет, разрешён ли доступ к результатам.
+
+**При отказе выполняются шаги 13–17. При наличии прав сценарий продолжается с шага 18.**
+
+13. Проверка возвращает `false`. Например, руководителю недоступны результаты чужого подразделения.
+14. `ResultsService` выбрасывает `ApiException.forbidden`.
+15. Исключение передаётся из сервиса экспорта на уровень контроллера. Формирование файла и удаление не запускаются.
+16. `GlobalExceptionHandler` возвращает браузеру HTTP 403.
+17. Страница показывает пользователю сообщение об отказе в доступе.
+
+**Подготовка результатов и формирование файла**
+
+18. Проверка возвращает `true`, разрешая доступ к опросу.
+19. `ResultsService` запрашивает `visibleEmployeeIds(actor)`, чтобы ограничить выборку доступными сотрудниками.
+20. Сервис возвращает `SurveyResultDetail` с результатами, которые пользователь вправе видеть.
+21. `ResultExportService` вызывает `ReportExporterFactory.get(DOCX)` для получения реализации интерфейса `ReportExporter`.
+22. Реестр возвращает объект `DocxReportExporter`.
+23. Сервис вызывает `export(detail)` через интерфейс `ReportExporter`. Здесь проявляется «Мост» — сервис управляет сценарием выгрузки, а экспортёр отвечает за содержимое документа.
+24. Экспортёр возвращает готовый документ в виде массива байтов. Если генерация завершится ошибкой, удаление не начнётся.
+
+**Условное удаление данных**
+
+Шаги 25–31 выполняются, только если пользователь запросил удаление и у опроса включена настройка `isDeleteAfterExport()`. В остальных случаях выполнение переходит к шагу 32.
+
+25. Сервис экспорта вызывает `SurveyDeletionService.delete(surveyId, "EXPORTED")`.
+26. Сервис удаления поручает `ParticipationCleanupService.deleteAllForSurvey(surveyId)` очистить связанные данные.
+27. Сначала удаляются ответы. Вызов `flush()` отправляет изменения в базу данных в рамках текущей транзакции.
+28. Затем удаляются приглашения и снова вызывается `flush()`.
+29. `SurveyDeletionService` удаляет сам опрос и вызывает `flush()`.
+30. Сервис регистрирует действие `SURVEY_DELETED` через `AuditService`.
+31. Сервис удаления возвращает название удалённого опроса в `ResultExportService`.
+
+**Передача файла пользователю**
+
+32. Сервис экспорта возвращает контроллеру объект `ExportFile` с содержимым, именем и MIME-типом документа.
+33. Контроллер отправляет HTTP 200 с файлом и заголовком `Content-Disposition`, который задаёт имя файла для скачивания.
+34. Браузер начинает скачивание DOCX, а страница показывает уведомление.
+
+**Особенность интерфейса.** После успешной выгрузки страница сообщает об удалении даже при выключенной настройке. В этом случае опрос остаётся в базе данных.
 
 ---
 
@@ -581,9 +647,9 @@ sequenceDiagram
 
 | Тип | Классов | Тестов | Результат |
 |---|---|---|---|
-| Модульные (JUnit 5 + Mockito/AssertJ) | 10 | **48** | 0 failures, 0 errors |
+| Модульные (JUnit 5 + Mockito/AssertJ) | 11 | **50** | 0 failures, 0 errors |
 | Интеграционные (`@SpringBootTest` + MockMvc + H2 + GreenMail) | 10 | **32** | 0 failures, 0 errors |
-| **Итого** | **20** | **80** | **BUILD SUCCESS** |
+| **Итого** | **21** | **82** | **BUILD SUCCESS** |
 
 Требование командного варианта — не менее 15 модульных и 4 интеграционных — перекрыто
 с запасом.
@@ -594,7 +660,8 @@ sequenceDiagram
 |---|---:|---|
 | `JwtServiceTest` | 4 | выпуск/разбор токена, роль `MANAGER` в claims, отказ при коротком секрете, настроенный срок жизни |
 | `RetryingEmailSenderTest` | 4 | успех с первой попытки, успех после retry, исчерпание попыток, `0` попыток трактуется как одна |
-| `InvitationChecksTest` | 9 | отсутствие токена, повторное прохождение, `EXPIRED/COMPLETED`, до старта, после дедлайна, неактивный опрос, валидная ссылка |
+| `ObserverTest` | 2 | уведомление двух подписчиков и постановка рассылки в очередь после коммита |
+| `PublicSurveyServiceTest` | 9 | отсутствие токена, повторное прохождение, `EXPIRED/COMPLETED`, до старта, после дедлайна, неактивный опрос, валидная ссылка |
 | `ResultDataBuilderTest` | 7 | агрегация SCALE, распределение вариантов, текстовые ответы, анонимность, 360°-категории, пустые ответы |
 | `ReportExporterFactoryTest` | 2 | выбор экспортёра по формату, ошибка для неизвестного формата |
 | `ReportExportersTest` | 3 | сигнатуры DOCX (`PK`) и PDF (`%PDF`), кириллица в PDF |
@@ -783,10 +850,8 @@ cd frontend && npm run dev
 
 Прототип доведён до рабочего состояния: 100 % Must-have требований ЛР 1 реализованы и
 проверены, архитектура ЛР 2 видна в структуре пакетов, направлении зависимостей,
-портах между модулями, RBAC и инфраструктуре развёртывания. В коде применены шесть
-паттернов GoF, каждый — в месте реального изменения поведения, а не для демонстрации
-ради демонстрации. Тестовый набор (80 тестов) покрывает как чистые правила, так и
-сквозные HTTP-сценарии на H2; Docker-стенд с PostgreSQL, nginx и React SPA поднят и
+портах между модулями, RBAC и инфраструктуре развёртывания. В отчёте разобраны три паттерна GoF — Decorator, Observer и Bridge. Тестовый набор
+(82 теста) покрывает как чистые правила, так и сквозные HTTP-сценарии на H2; Docker-стенд с PostgreSQL, nginx и React SPA поднят и
 проверен. Отклонения от ЛР 2 (Flyway, refresh-JWT, версии фреймворков) зафиксированы и
 обоснованы; они не влияют на Must-have функциональность и намечены к устранению в
 следующей итерации.

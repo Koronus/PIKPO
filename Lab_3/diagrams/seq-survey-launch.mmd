@@ -5,35 +5,62 @@ sequenceDiagram
     participant API as SurveyController
     participant Launch as SurveyLaunchService
     participant Inv as InvitationService
-    participant DB as Survey/Invitation Repository
-    participant Bus as ApplicationEventPublisher
+    participant DB as Репозитории
+    participant Bus as Subject
+    participant Hook as AfterCommit
+    participant Audit as AuditService
+    participant Pool as taskExecutor
     participant Listener as SurveyLaunchEmailListener
     participant Mail as EmailService
-    participant Sender as RetryingEmailSender
-    participant SMTP as SmtpEmailSender
-    participant Log as MailLogRepository
+    participant Retry as RetryingEmailSender
+    participant Base as EmailSender
 
-    HR->>UI: Выбирает участников и нажимает «Запустить»
-    UI->>API: POST /surveys/{id}/launch
-    API->>Launch: launch(id, request, actor)
-    Launch->>DB: проверка статуса DRAFT/READY и наличия вопросов
-    Launch->>Inv: createForSurvey(survey, participants)
-    Inv->>DB: save invitations (INVITED, UUID-токены)
-    Launch->>DB: survey.status = ACTIVE
-    Launch->>Bus: publish SurveyLaunchedEvent(invitationIds, sendEmails)
-    Note over Bus,Listener: подписка срабатывает после COMMIT
-    Bus-->>Listener: onSurveyLaunched(event)
-    loop по каждому приглашению
-        Listener->>Mail: sendInvitation(invitationId)
-        Mail->>Sender: send(message)
-        Sender->>SMTP: попытка отправки
-        alt SMTP недоступен
-            Sender->>Sender: повтор до maxAttempts
+    HR->>UI: Запускает опрос
+    UI->>API: POST /api/surveys/{id}/launch
+    API->>Launch: launch(id, request, user)
+    Launch->>Launch: Проверка прав, состояния и параметров
+    Launch->>DB: save(survey), статус ACTIVE
+    Launch->>Inv: createForSurvey(survey, specs)
+    Inv->>DB: saveAll(invitations), статус INVITED
+    Inv-->>Launch: Приглашения
+    Note over Bus,Hook: Наблюдатель. Подписчик launchEvents откладывает рассылку до коммита
+    Launch->>Bus: publish(SurveyLaunchedEvent)
+    Bus->>Hook: run(task)
+    Note over Bus,Hook: Регистрация действия на завершение транзакции
+    Launch->>Audit: record(SURVEY_LAUNCHED)
+    alt Откат транзакции
+        Note over Launch,Hook: Задача рассылки не запускается
+        API-->>UI: Ошибка запуска
+    else Успешная фиксация транзакции
+        Hook-)Pool: execute(task)
+        par Ответ клиенту
+            Launch-->>API: LaunchResponse
+            API-->>UI: 200 и данные запуска
+            UI-->>HR: Опрос запущен
+        and Фоновая задача
+            Pool->>Listener: onSurveyLaunched(event)
+            opt sendEmails = true
+                loop Для каждого приглашения
+                    Listener->>Mail: sendInvitation(invitationId)
+                    Note over Mail,Base: Декоратор. RetryingEmailSender оборачивает один EmailSender
+                    Mail->>Retry: send(message)
+                    loop До успеха или исчерпания попыток
+                        Retry->>Base: delegate.send(message)
+                        Base-->>Retry: Успех или ошибка
+                        opt Ошибка, есть ещё попытки и delayMs больше нуля
+                            Retry->>Retry: Ожидание delayMs
+                        end
+                    end
+                    alt Успех
+                        Retry-->>Mail: Отправитель завершил работу
+                        Mail->>DB: save(mailLog), статус SENT
+                        Mail->>Inv: markSent(invitation)
+                        Inv->>DB: save(invitation)
+                    else Попытки исчерпаны
+                        Retry-->>Mail: Исключение
+                        Mail->>DB: save(mailLog), статус FAILED
+                    end
+                end
+            end
         end
-        Sender-->>Mail: успех / исключение
-        Mail->>Log: save MailLog(SENT/FAILED, type=INVITATION)
-        Mail->>DB: invitation.status = SENT
     end
-    Launch-->>API: LaunchResponse(invitationsGenerated)
-    API-->>UI: 200 OK
-    UI-->>HR: «Опрос запущен, приглашений: N»

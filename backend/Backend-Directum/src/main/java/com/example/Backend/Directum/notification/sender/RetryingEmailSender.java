@@ -4,7 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Decorator: добавляет Retry policy к любой реализации EmailSender (NFR-03).
+ * Decorator: добавляет Retry policy к любой реализации EmailSender
  * Ошибки SMTP не теряются: после исчерпания попыток исключение уходит в EmailService,
  * где фиксируется статус FAILED и возможность повторной отправки.
  */

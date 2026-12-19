@@ -44,36 +44,31 @@ public interface ResultAccessStrategy {
 
 ---
 
-## 2. Factory Method — экспорт отчётов и создание опроса
+## 2. Bridge — экспорт отчётов
 
 ### 2.1. Экспорт отчётов
 
-**Проблема.** Отчёт нужно отдавать в DOCX или PDF. Клиент (`ResultExportService`) не должен
-знать про Apache POI и OpenPDF, а добавление нового формата не должно менять сервис.
-
-| Роль в паттерне | Класс |
-|---|---|
-| Product | `results/export/ReportExporter.java` |
-| ConcreteProduct | `results/export/DocxReportExporter.java`, `results/export/PdfReportExporter.java` |
-| Creator | `results/export/ReportExporterFactory.java` |
+**Мост между сценарием и форматом.** `ResultExportService` управляет получением
+результатов, выдачей файла и удалением по запросу. Содержимое документа он поручает
+объекту с интерфейсом `ReportExporter`. Вызов одинаков для обычного экспорта
+и экспорта с удалением.
 
 ```java
-public ReportExporter get(ResultDtos.ReportFormat format) {
-    ReportExporter exporter = exporters.get(format);
-    if (exporter == null) {
-        throw ApiException.badRequest("Неподдерживаемый формат отчёта: " + format);
-    }
-    return exporter;
-}
+byte[] content = exporterFactory.get(format).export(detail);
 ```
 
-Фабрика собирает все реализации `ReportExporter` через конструктор
-`ReportExporterFactory(List<ReportExporter>)`, поэтому новый формат достаточно добавить
-как ещё один `@Component` с методом `format()`.
+| Роль | Класс | Ответственность |
+|---|---|---|
+| Абстракция | `ResultExportService` | Определяет порядок действий при экспорте |
+| Интерфейс реализации | `ReportExporter` | Принимает данные отчёта и возвращает байты документа |
+| Реализации | `PdfReportExporter`, `DocxReportExporter` | Формируют PDF и DOCX |
+| Реестр | `ReportExporterFactory` | Возвращает готовый объект по формату |
 
-**Что даёт.** `ResultExportService` работает с абстракцией `ReportExporter`; формат
-выбирается в одной точке. Закрывает FR-10. Тесты: `ReportExporterFactoryTest`,
-`ReportExportersTest`, `ResultExportServiceTest`, `ResultExportDeleteIntegrationTest`.
+**Граница независимости.** Можно изменить правила удаления без правок в экспортёрах
+или изменить оформление PDF без правок в сценарии экспорта. Это упрощённый вариант
+Bridge. Сценарии разделены флагом `deleteAfterExport` внутри одного сервиса.
+При добавлении формата нужно также обновить расширение и MIME-тип в сервисе,
+перечисление форматов и клиентский интерфейс.
 
 ### 2.2. Создание опроса по шаблону
 
@@ -179,68 +174,113 @@ return new RetryingEmailSender(base,
 
 ---
 
-## 5. Chain of Responsibility — проверка пригласительной ссылки
+Проверка ссылки для GET и POST сосредоточена в `PublicSurveyService.requireAvailable`. Условия доступа проверяет `PublicSurveyServiceTest`.
 
-**Проблема.** Перед выдачей формы и перед сохранением ответов нужно проверить цепочку
-условий: токен существует; приглашение не пройдено; опрос активен; дата начала наступила;
-дедлайн не истёк. Порядок проверок важен, а сообщения об ошибках различаются.
+## 5. Observer — события запуска опроса и завершения прохождения
 
-| Роль в паттерне | Класс |
-|---|---|
-| Handler | `participation/service/InvitationCheck.java`, `participation/service/AbstractInvitationCheck.java` |
-| ConcreteHandler | `participation/service/InvitationChecks.java` (5 проверок) |
-| Client / builder | `participation/service/InvitationAccessService.java` |
+**Задача.** После сохранения ответов нужно проверить, остались ли открытые приглашения.
+За ответы отвечает `AnswerService`, за закрытие опроса — `SurveyCompletionListener`.
+Как связать их, чтобы сервису не приходилось перечислять все действия после ответа?
 
-```java
-InvitationCheck first = new InvitationChecks.TokenResolvedCheck();
-first.setNext(new InvitationChecks.NotCompletedCheck())
-     .setNext(new InvitationChecks.SurveyStateCheck())
-     .setNext(new InvitationChecks.StartDateCheck())
-     .setNext(new InvitationChecks.DeadlineCheck());
-```
-
-**Что даёт.** Проверки изолированы и переиспользуются и в `GET`, и в `POST`
-`/public/surveys/take/{token}`. Новая проверка добавляется звеном цепочки. Закрывает
-FR-01 и FR-14. Тест: `InvitationChecksTest` (9 сценариев, включая просроченную ссылку и
-повторное прохождение).
-
----
-
-## 6. Observer — события запуска опроса и завершения прохождения
-
-**Проблема.** Запуск опроса должен инициировать email-рассылку, а завершение последнего
-приглашения — перевести опрос в `COMPLETED` и записать аудит. Вызывать эти действия
-напрямую из транзакции запуска/сохранения ответов нельзя: письмо должно уходить только
-после успешного коммита, а сбой почты не должен откатывать ответы.
-
-| Роль в паттерне | Класс |
-|---|---|
-| Subject / publisher | Spring `ApplicationEventPublisher` в `SurveyLaunchService`, `AnswerService` |
-| Event | `participation/service/SurveyLaunchedEvent.java`, `InvitationCompletedEvent.java`, `common/audit/AuditEvent.java` |
-| Observer | `notification/service/SurveyLaunchEmailListener.java`, `participation/service/SurveyCompletionListener.java`, `common/audit/AuditEventListener.java` |
+**Принцип работы.** Для каждого типа события создаётся свой объект `Subject`.
+Он хранит список подписчиков. При публикации события он проходит по списку и
+передаёт каждому подписчику один и тот же объект. Весь механизм виден в
+`common/events/Subject.java`.
 
 ```java
-eventPublisher.publishEvent(new SurveyLaunchedEvent(surveyId, invitationIds, sendEmails));
-...
-@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-@Async
-public void onSurveyLaunched(SurveyLaunchedEvent event) { ... }
+public final class Subject<T> {
+    private final List<Consumer<T>> observers = new CopyOnWriteArrayList<>();
+
+    public void subscribe(Consumer<T> observer) {
+        observers.add(observer);
+    }
+
+    public void publish(T event) {
+        for (Consumer<T> observer : observers) {
+            observer.accept(event);
+        }
+    }
+}
 ```
 
-**Что даёт.** Транзакция запуска завершается независимо от SMTP; письма уходят после
-коммита; аудит и авто-завершение опроса подписываются на события без связывания сервисов.
-Закрывает FR-04, FR-15 и NFR-03. Тесты: `SurveyApiIntegrationTest`,
-`PublicSurveyApiIntegrationTest`.
+Здесь `T` обозначает тип события, а `Consumer<T>` — действие, принимающее такое событие.
+Вызов `accept(event)` запускает сохранённое действие. Список можно безопасно читать
+из нескольких потоков. Подписки создаются при запуске приложения и действуют до его остановки.
 
----
+**Где подключаются наблюдатели.** При старте приложения `ApplicationEvents` создаёт
+один объект `ObserverConfig`. В нём есть три объекта `Subject`, по одному на тип события.
+Когда слушатели готовы, конструктор `ApplicationEvents.Startup` явно вызывает метод регистрации.
+
+```java
+events.observers.register(audit, completion, mail, executor);
+```
+
+В `common/config/ObserverConfig.java` метод `register` добавляет три подписки.
+
+```java
+auditEvents.subscribe(audit::onAuditEvent);
+completionEvents.subscribe(completion::onInvitationCompleted);
+launchEvents.subscribe(event -> AfterCommit.run(() ->
+        executor.execute(() -> mail.onSurveyLaunched(event))));
+```
+
+**Пример прохождения опроса.** Конструктор `AnswerService` сохраняет ссылку
+на второй объект из этого же набора.
+
+```java
+this.eventPublisher = events.observers.completionEvents;
+```
+
+Запись `completion::onInvitationCompleted` сохраняет ссылку на метод. В этот момент
+проверка ещё не выполняется. Когда сотрудник отправляет ответы, `AnswerService`
+публикует событие через тот же объект, полученный в конструкторе.
+
+```java
+eventPublisher.publish(new InvitationCompletedEvent(invitation.getId(), survey.getId()));
+```
+
+1. Метод `publish` перебирает подписчиков и вызывает `onInvitationCompleted(event)`.
+2. Слушатель загружает опрос. Если опрос активен, слушатель проверяет число ожидающих приглашений.
+3. Если их осталось ноль, слушатель устанавливает статус `COMPLETED`, сохраняет время
+   завершения и вызывает `AuditService.recordSystem`.
+4. Сервис аудита публикует отдельное событие `AuditEvent`. Его подписчик сохраняет запись в журнале.
+
+**Подписки в приложении**
+
+| Издатель | Событие | Подписанный метод | Когда выполняется |
+|---|---|---|---|
+| `AnswerService` | `InvitationCompletedEvent` | `SurveyCompletionListener.onInvitationCompleted` | Сразу при сохранении ответов |
+| `AuditService` | `AuditEvent` | `AuditEventListener.onAuditEvent` | Сразу при публикации |
+| `SurveyLaunchService` | `SurveyLaunchedEvent` | `SurveyLaunchEmailListener.onSurveyLaunched` | В фоновом потоке после успешного сохранения запуска |
+
+**Почему письма отправляются позже.** Если сотрудник получит письмо до сохранения
+опроса, при откате операции ссылка окажется недействительной. Поэтому при запуске
+опроса подписчик сразу регистрирует отложенное действие через `AfterCommit`.
+Только после успешного завершения транзакции действие ставит рассылку в очередь
+пула потоков. При откате или вне транзакции задача не создаётся.
+Если `sendEmails` выключен, почтовый слушатель пропускает отправку.
+
+**Роль Spring.** Spring создаёт объекты, передаёт зависимости и сообщает об исходе
+транзакции. Все подписки перечислены в `ObserverConfig` явными вызовами `subscribe`.
+Сам класс `Subject` использует только стандартную библиотеку Java.
+
+**Расширение и проверка.** Сейчас на каждый тип события подписано одно действие.
+Чтобы подключить второе, достаточно ещё раз вызвать `subscribe` у того же объекта.
+В `ObserverTest.publishesToBothSubscribers` два подписчика получают одну публикацию
+без запуска приложения. Второй тест проверяет постановку рассылки в очередь при
+успешном завершении транзакции, откате и отсутствии транзакции.
+
+**Ограничения.** Если синхронный обработчик выбрасывает исключение, обход прерывается.
+Ошибка записи аудита может привести к откату основной операции. Фоновая рассылка
+выполняется после сохранения опроса. Очередь хранится в памяти, поэтому при остановке
+процесса незавершённые задачи могут потеряться.
 
 ## Сводная таблица
 
 | № | Паттерн | Ключевые классы | Требования |
 |---|---|---|---|
 | 1 | Strategy | `ResultAccessStrategy`, `HrResultAccessStrategy`, `ManagerResultAccessStrategy`, `ResultAccessStrategyResolver` | FR-09, NFR-01 |
-| 2 | Factory Method | `ReportExporterFactory` + `DocxReportExporter`/`PdfReportExporter`; `SurveyFactory` | FR-10, FR-06/08 |
+| 2 | Bridge | `ResultExportService`, `ReportExporter`, `DocxReportExporter`, `PdfReportExporter` | FR-10, FR-11 |
 | 3 | Template Method | `AbstractScheduledJob` + `ReminderJob`/`ExpiryJob`/`RetentionJob`/`AutoSurveyJob` | FR-04, FR-08, FR-12, FR-14, NFR-03 |
 | 4 | Decorator | `EmailSender`, `RetryingEmailSender`, `EmailConfig` | FR-04, NFR-03 |
-| 5 | Chain of Responsibility | `InvitationCheck`, `InvitationChecks`, `InvitationAccessService` | FR-01, FR-14 |
-| 6 | Observer | `SurveyLaunchedEvent`, `InvitationCompletedEvent`, listeners | FR-04, FR-15, NFR-03 |
+| 5 | Observer | `SurveyLaunchedEvent`, `InvitationCompletedEvent`, listeners | FR-04, FR-15, NFR-03 |
