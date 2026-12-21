@@ -3,6 +3,7 @@ package com.example.Backend.Directum.survey.service;
 import com.example.Backend.Directum.common.audit.AuditService;
 import com.example.Backend.Directum.common.domain.QuestionType;
 import com.example.Backend.Directum.common.error.ApiException;
+import com.example.Backend.Directum.common.domain.Role;
 import com.example.Backend.Directum.common.security.AuthenticatedUser;
 import com.example.Backend.Directum.participation.service.InvitationQueryService;
 import com.example.Backend.Directum.survey.domain.Question;
@@ -177,7 +178,9 @@ public class SurveyService {
     public List<SurveyDtos.SurveyDto> list(AuthenticatedUser actor, String search) {
         String query = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         return surveyRepository.findAllByOrderByCreatedAtDesc().stream()
-                .filter(survey -> accessPolicy.canView(actor, survey))
+                .filter(survey -> actor.role() == Role.EMPLOYEE
+                        ? accessPolicy.canManage(actor, survey)
+                        : accessPolicy.canView(actor, survey))
                 .filter(survey -> query.isEmpty() || survey.getTitle().toLowerCase(Locale.ROOT).contains(query))
                 .map(this::toDto)
                 .toList();
@@ -194,8 +197,8 @@ public class SurveyService {
     @Transactional
     public SurveyDtos.DeleteResponse delete(UUID id, AuthenticatedUser actor) {
         Survey survey = require(id);
-        if (!accessPolicy.canManage(actor, survey)) {
-            throw ApiException.forbidden("Удалять опрос может только HR или автор-руководитель");
+        if (actor.role() != Role.HR) {
+            throw ApiException.forbidden("Удалять опросы может только HR");
         }
         deletionService.delete(id, "MANUAL");
         return new SurveyDtos.DeleteResponse(id, "Опрос удалён");

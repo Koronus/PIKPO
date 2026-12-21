@@ -56,22 +56,8 @@ function App() {
             }
           >
             <Route index element={<HomeRedirect />} />
-            <Route
-              path="surveys"
-              element={
-                <RequireRole roles={['HR', 'MANAGER']}>
-                  <SurveysPage />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="surveys/new"
-              element={
-                <RequireRole roles={['HR', 'MANAGER']}>
-                  <CreateSurveyPage />
-                </RequireRole>
-              }
-            />
+            <Route path="surveys" element={<SurveysPage />} />
+            <Route path="surveys/new" element={<CreateSurveyPage />} />
             <Route
               path="templates"
               element={

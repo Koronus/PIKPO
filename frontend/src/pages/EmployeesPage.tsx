@@ -22,7 +22,7 @@ import {
 } from '@mui/material';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DownloadIcon from '@mui/icons-material/Download';
-import { api, formatDate } from '../lib/api';
+import { api, formatDate, ROLE_LABELS } from '../lib/api';
 import type { Department, Employee } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -179,7 +179,7 @@ export const EmployeesPage = () => {
                   <TableCell>{employee.managerName ?? '—'}</TableCell>
                   <TableCell>{employee.mentorName ?? '—'}</TableCell>
                   <TableCell>{formatDate(employee.hireDate)}</TableCell>
-                  <TableCell><Chip size="small" label={employee.role} /></TableCell>
+                  <TableCell><Chip size="small" label={ROLE_LABELS[employee.role]} /></TableCell>
                   <TableCell align="right">
                     <Chip
                       size="small"

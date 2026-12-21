@@ -53,6 +53,37 @@ class SurveyApiIntegrationTest extends ApiIntegrationTestSupport {
     }
 
     @Test
+    void employeeCreatesAndLaunchesOnlyOwnSurvey() throws Exception {
+        String token = employeeToken();
+        String auth = "Bearer " + token;
+        String own = createSurvey(token, "Опрос сотрудника " + System.nanoTime());
+        String other = createSurvey(hrToken(), "Чужой опрос " + System.nanoTime());
+        mvc.perform(get("/surveys").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.hasItem(own)))
+                .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(other))));
+        String options = mvc.perform(get("/employees/participants").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fullName").isNotEmpty())
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        String body = objectMapper.writeValueAsString(Map.of("sendEmails", false,
+                "participants", java.util.List.of(Map.of("employeeId", json(options).get(0).get("id").asText()))));
+        mvc.perform(post("/surveys/" + other + "/launch").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/surveys/" + own + "/launch").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/surveys/" + own + "/launch").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invitationsGenerated").value(1));
+        mvc.perform(delete("/surveys/" + own).header("Authorization", auth))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void employeeSeesOnlyOwnSurveys() throws Exception {
         mvc.perform(get("/surveys").header("Authorization", "Bearer " + employeeToken()))
                 .andExpect(status().isOk())

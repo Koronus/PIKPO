@@ -35,7 +35,7 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import LinkIcon from '@mui/icons-material/Link';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { api, formatDate, STATUS_LABELS } from '../lib/api';
-import type { Employee, EvaluatorCategory, Invitation, Survey, SurveyStatus } from '../lib/api';
+import type { ParticipantOption, EvaluatorCategory, Invitation, Survey, SurveyStatus } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 const STATUS_COLORS: Record<SurveyStatus, 'default' | 'info' | 'success' | 'warning' | 'error'> = {
@@ -64,21 +64,20 @@ export const SurveysPage = () => {
   const [launchTarget, setLaunchTarget] = useState<Survey | null>(null);
   const [linksTarget, setLinksTarget] = useState<Survey | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setSurveys(await api.surveys());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить опросы');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(() => api.surveys()
+    .then(setSurveys)
+    .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить опросы'))
+    .finally(() => setLoading(false)), []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const reload = () => {
+    setLoading(true);
+    setError(null);
+    return load();
+  };
 
   const filteredSurveys = useMemo(
     () => surveys.filter((survey) => survey.title.toLowerCase().includes(searchQuery.toLowerCase())),
@@ -90,7 +89,7 @@ export const SurveysPage = () => {
     try {
       await api.deleteSurvey(survey.id);
       setNotice('Опрос удалён');
-      await load();
+      await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось удалить опрос');
     }
@@ -103,11 +102,9 @@ export const SurveysPage = () => {
           <Typography variant="h5" sx={{ mb: 1, fontWeight: 'bold' }}>Опросы</Typography>
           <Typography variant="body2" color="text.secondary">Управление внутренними опросами</Typography>
         </Box>
-        {user?.role !== 'EMPLOYEE' && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/surveys/new')}>
-            Создать опрос
-          </Button>
-        )}
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/surveys/new')}>
+          Создать опрос
+        </Button>
       </Box>
 
       <Paper variant="outlined" sx={{ p: 2, mb: 3, borderRadius: 2 }}>
@@ -185,11 +182,13 @@ export const SurveysPage = () => {
                           </IconButton>
                         </Tooltip>
                       )}
-                      <Tooltip title="Результаты">
-                        <IconButton size="small" onClick={() => navigate(`/results?survey=${survey.id}`)}>
-                          <BarChartIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      {user?.role !== 'EMPLOYEE' && (
+                        <Tooltip title="Результаты">
+                          <IconButton size="small" onClick={() => navigate(`/results?survey=${survey.id}`)}>
+                            <BarChartIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       {user?.role === 'HR' && (
                         <Tooltip title="Удалить">
                           <IconButton size="small" color="error" onClick={() => void remove(survey)}>
@@ -213,7 +212,7 @@ export const SurveysPage = () => {
           onLaunched={async (message) => {
             setLaunchTarget(null);
             setNotice(message);
-            await load();
+            await reload();
           }}
         />
       )}
@@ -239,19 +238,22 @@ function LaunchDialog({
   onClose: () => void;
   onLaunched: (message: string) => void;
 }) {
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const { user } = useAuth();
+  const canViewDirectory = user?.role === 'HR' || user?.role === 'MANAGER';
+  const [employees, setEmployees] = useState<(ParticipantOption & { email?: string })[]>([]);
   const [selected, setSelected] = useState<Record<string, EvaluatorCategory>>({});
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .employees()
-      .then((list) => setEmployees(list.filter((employee) => employee.active)))
+    const options = canViewDirectory
+      ? api.employees().then((list) => list.filter((employee) => employee.active))
+      : api.participants();
+    options.then(setEmployees)
       .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить сотрудников'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [canViewDirectory]);
 
   const launch = async () => {
     const participants = Object.entries(selected).map(([employeeId, category]) => ({ employeeId, category }));
@@ -312,7 +314,9 @@ function LaunchDialog({
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">{employee.fullName}</Typography>
-                        <Typography variant="caption" color="text.secondary">{employee.email}</Typography>
+                        {employee.email && (
+                          <Typography variant="caption" color="text.secondary">{employee.email}</Typography>
+                        )}
                       </TableCell>
                       <TableCell>{employee.department ?? '—'}</TableCell>
                       <TableCell>

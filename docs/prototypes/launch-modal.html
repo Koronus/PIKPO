@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        width: 1100px;
+        height: 720px;
+        font-family: Roboto, "Segoe UI", Arial, sans-serif;
+        background: #f4f5f7;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, .38);
+    }
+    .dialog {
+        position: relative;
+        width: 680px;
+        background: #fff;
+        border-radius: 10px;
+        box-shadow: 0 24px 64px rgba(0,0,0,.28);
+        padding: 28px 32px 24px;
+    }
+    h2 {
+        margin: 0 0 8px;
+        font-size: 24px;
+        font-weight: 700;
+        color: #1f2937;
+    }
+    .subtitle {
+        margin: 0 0 22px;
+        font-size: 14px;
+        color: #6b7280;
+        line-height: 1.45;
+    }
+    .survey {
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin-bottom: 20px;
+        font-size: 14px;
+        color: #374151;
+    }
+    .survey b { color: #111827; }
+    .row { margin-bottom: 16px; }
+    label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 6px;
+    }
+    input[type="text"], select {
+        width: 100%;
+        height: 40px;
+        border: 1px solid #c4c4c4;
+        border-radius: 4px;
+        padding: 0 12px;
+        font-size: 14px;
+        color: #111827;
+        background: #fff;
+        font-family: inherit;
+    }
+    .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+    .check {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        color: #374151;
+        margin-top: 4px;
+    }
+    .check input { width: 18px; height: 18px; accent-color: #1976d2; }
+    .warning {
+        display: flex;
+        gap: 12px;
+        background: #fff8e1;
+        border: 1px solid #f3d98b;
+        border-radius: 6px;
+        padding: 12px 14px;
+        font-size: 13px;
+        line-height: 1.45;
+        color: #6b4f00;
+        margin: 20px 0 22px;
+    }
+    .warning .icon {
+        flex: 0 0 22px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #f0b429;
+        color: #fff;
+        font-weight: 700;
+        text-align: center;
+        line-height: 22px;
+        font-size: 14px;
+    }
+    .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+    button {
+        height: 40px;
+        padding: 0 20px;
+        border-radius: 4px;
+        font-size: 14px;
+        font-family: inherit;
+        cursor: pointer;
+    }
+    .cancel {
+        background: #fff;
+        border: 1px solid #c4c4c4;
+        color: #111827;
+    }
+    .primary {
+        background: #1976d2;
+        border: 1px solid #1976d2;
+        color: #fff;
+        font-weight: 600;
+    }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+<div class="dialog">
+    <h2>Запуск опроса</h2>
+    <p class="subtitle">Проверьте параметры перед отправкой приглашений участникам.</p>
+
+    <div class="survey">
+        <div><b>Оценка условий труда</b></div>
+        <div>Черновик · выбрано участников: <b>3</b></div>
+    </div>
+
+    <div class="two">
+        <div class="row">
+            <label>Дата и время завершения</label>
+            <input type="text" value="25.12.2026 18:00">
+        </div>
+        <div class="row">
+            <label>Напоминания</label>
+            <select>
+                <option>За 3 дня и за 1 день до завершения</option>
+                <option>За 1 день до завершения</option>
+                <option>Без напоминаний</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="check">
+        <input type="checkbox" checked>
+        <span>Отправлять напоминания только тем, кто ещё не ответил</span>
+    </div>
+
+    <div class="warning">
+        <div class="icon">!</div>
+        <div>Для каждого участника будет создана уникальная ссылка. После запуска изменить вопросы и список участников без создания новой версии опроса нельзя.</div>
+    </div>
+
+    <div class="actions">
+        <button class="cancel">Отмена</button>
+        <button class="primary">Запустить и отправить</button>
+    </div>
+</div>
+</body>
+</html>

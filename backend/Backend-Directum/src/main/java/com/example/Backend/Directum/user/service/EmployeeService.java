@@ -43,6 +43,15 @@ public class EmployeeService {
                 .toList();
     }
 
+    public record ParticipantOption(UUID id, String fullName, String department) {}
+
+    public List<ParticipantOption> participantOptions() {
+        return userRepository.findAllByActiveTrueOrderByFullNameAsc().stream()
+                .map(user -> new ParticipantOption(user.getId(), user.getFullName(),
+                        user.getDepartment() == null ? null : user.getDepartment().getName()))
+                .toList();
+    }
+
     public EmployeeDto get(UUID id) {
         return EmployeeDto.from(findUser(id));
     }

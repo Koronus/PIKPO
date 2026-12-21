@@ -52,6 +52,11 @@ public class EmployeeController {
         return employeeService.list(search, department);
     }
 
+    @GetMapping("/participants")
+    public List<EmployeeService.ParticipantOption> participants() {
+        return employeeService.participantOptions();
+    }
+
     @GetMapping("/me")
     public EmployeeDto me(@AuthenticationPrincipal AuthenticatedUser user) {
         return employeeService.get(user.id());

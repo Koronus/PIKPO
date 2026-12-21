@@ -13,18 +13,19 @@ import {
   Typography,
 } from '@mui/material';
 import LoginIcon from '@mui/icons-material/Login';
+import { ROLE_LABELS } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 const DEMO_ACCOUNTS = [
-  { label: 'HR', email: 'hr@directum.ru' },
-  { label: 'Руководитель', email: 'manager@directum.ru' },
-  { label: 'Сотрудник', email: 'ivanov@directum.ru' },
+  { label: 'Сотрудник · Иванов', email: 'ivanov@directum.ru' },
+  { label: 'Сотрудник · Петрова', email: 'petrova@directum.ru' },
+  { label: ROLE_LABELS.HR, email: 'hr@directum.ru' },
 ];
 
 export const LoginPage = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
-  const [email, setEmail] = useState('hr@directum.ru');
+  const [email, setEmail] = useState(DEMO_ACCOUNTS[0].email);
   const [password, setPassword] = useState('Password123!');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -94,7 +95,7 @@ export const LoginPage = () => {
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3, mb: 1 }}>
           Демо-доступы (пароль Password123!):
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           {DEMO_ACCOUNTS.map((account) => (
             <Chip
               key={account.email}

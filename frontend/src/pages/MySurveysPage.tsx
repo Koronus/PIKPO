@@ -16,6 +16,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { api, formatDate } from '../lib/api';
 import type { MyInvitation } from '../lib/api';
@@ -44,10 +45,15 @@ export const MySurveysPage = () => {
 
   return (
     <>
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h5" sx={{ mb: 1, fontWeight: 'bold' }}>Мои опросы</Typography>
-        <Typography variant="body2" color="text.secondary">Опросы, в которых вы участвуете</Typography>
-      </Box>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 4, justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <Box>
+          <Typography variant="h5" sx={{ mb: 1, fontWeight: 'bold' }}>Мои опросы</Typography>
+          <Typography variant="body2" color="text.secondary">Опросы, в которых вы участвуете</Typography>
+        </Box>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/surveys/new')}>
+          Создать опрос
+        </Button>
+      </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 

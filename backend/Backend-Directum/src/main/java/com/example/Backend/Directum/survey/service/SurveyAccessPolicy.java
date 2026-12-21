@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * Правила видимости опросов (FR-09, FR-17).
- * HR видит всё; руководитель — опросы, где есть его подчинённые; сотрудник — свои приглашения.
+ * HR видит всё; руководитель — опросы, где есть его подчинённые; сотрудник — свои опросы и приглашения.
  */
 @Service
 public class SurveyAccessPolicy {
@@ -30,13 +30,10 @@ public class SurveyAccessPolicy {
         if (actor == null) {
             return false;
         }
-        if (actor.role() == Role.HR) {
+        if (canManage(actor, survey)) {
             return true;
         }
         if (actor.role() == Role.MANAGER) {
-            if (survey.getAuthor() != null && survey.getAuthor().getId().equals(actor.id())) {
-                return true;
-            }
             if (survey.getTargetEmployee() != null && survey.getTargetEmployee().getId().equals(actor.id())) {
                 return true;
             }
@@ -53,8 +50,7 @@ public class SurveyAccessPolicy {
         if (actor.role() == Role.HR) {
             return true;
         }
-        return actor.role() == Role.MANAGER
-                && survey.getAuthor() != null
+        return survey.getAuthor() != null
                 && survey.getAuthor().getId().equals(actor.id());
     }
 

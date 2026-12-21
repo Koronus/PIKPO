@@ -1,6 +1,7 @@
 package com.example.Backend.Directum.participation.web;
 
 import com.example.Backend.Directum.common.error.ApiException;
+import com.example.Backend.Directum.common.domain.Role;
 import com.example.Backend.Directum.common.security.AuthenticatedUser;
 import com.example.Backend.Directum.participation.domain.Invitation;
 import com.example.Backend.Directum.participation.domain.InvitationStatus;
@@ -40,7 +41,10 @@ public class InvitationController {
     public List<InvitationDto> bySurvey(@PathVariable UUID id,
                                         @AuthenticationPrincipal AuthenticatedUser user) {
         Survey survey = surveyService.require(id);
-        if (!accessPolicy.canView(user, survey)) {
+        boolean allowed = user.role() == Role.EMPLOYEE
+                ? accessPolicy.canManage(user, survey)
+                : accessPolicy.canView(user, survey);
+        if (!allowed) {
             throw ApiException.forbidden("Нет доступа к приглашениям этого опроса");
         }
         return invitationQueryService.bySurvey(id).stream().map(InvitationDto::from).toList();

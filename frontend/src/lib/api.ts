@@ -2,6 +2,13 @@ const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 const TOKEN_KEY = 'directum.token';
 
 export type Role = 'HR' | 'MANAGER' | 'EMPLOYEE';
+
+// API role codes are stored in existing accounts and tokens.
+export const ROLE_LABELS: Record<Role, string> = {
+  HR: 'Администратор сайта',
+  MANAGER: 'Автор опроса',
+  EMPLOYEE: 'Сотрудник',
+};
 export type SurveyStatus = 'DRAFT' | 'READY' | 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
 export type QuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TEXT' | 'SCALE' | 'YES_NO';
 export type InvitationStatus = 'INVITED' | 'SENT' | 'REMINDED' | 'COMPLETED' | 'EXPIRED';
@@ -88,6 +95,8 @@ export interface CreateSurveyRequest {
   targetEmployeeId: string | null;
   status?: SurveyStatus;
 }
+
+export type ParticipantOption = Pick<Employee, 'id' | 'fullName' | 'department'>;
 
 export interface Employee {
   id: string;
@@ -386,6 +395,7 @@ export const api = {
   archiveTemplate: (id: string) =>
     request<{ id: string; status: TemplateStatus }>(`/templates/${id}/archive`, { method: 'POST' }),
 
+  participants: () => request<ParticipantOption[]>('/employees/participants'),
   employees: (search?: string, department?: string) => {
     const params = new URLSearchParams();
     if (search) params.set('search', search);

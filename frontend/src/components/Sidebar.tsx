@@ -18,15 +18,9 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import SettingsIcon from '@mui/icons-material/Settings';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuth } from '../lib/auth';
-import type { Role } from '../lib/api';
+import { ROLE_LABELS, type Role } from '../lib/api';
 
 const drawerWidth = 240;
-
-const ROLE_LABELS: Record<Role, string> = {
-  HR: 'HR-специалист',
-  MANAGER: 'Руководитель',
-  EMPLOYEE: 'Сотрудник',
-};
 
 export const Sidebar = () => {
   const navigate = useNavigate();
@@ -34,7 +28,7 @@ export const Sidebar = () => {
   const { user, logout } = useAuth();
 
   const allItems = [
-    { text: 'Опросы', path: '/surveys', icon: <DashboardIcon />, roles: ['HR', 'MANAGER'] as Role[] },
+    { text: 'Опросы', path: '/surveys', icon: <DashboardIcon />, roles: ['HR', 'MANAGER', 'EMPLOYEE'] as Role[] },
     { text: 'Мои опросы', path: '/my', icon: <AssignmentIcon />, roles: ['HR', 'MANAGER', 'EMPLOYEE'] as Role[] },
     { text: 'Шаблоны', path: '/templates', icon: <AssignmentIcon />, roles: ['HR', 'MANAGER'] as Role[] },
     { text: 'Сотрудники', path: '/employees', icon: <PeopleIcon />, roles: ['HR', 'MANAGER'] as Role[] },

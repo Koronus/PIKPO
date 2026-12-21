@@ -21,7 +21,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api, QUESTION_TYPE_LABELS } from '../lib/api';
-import type { Employee, QuestionInput, QuestionType, Template } from '../lib/api';
+import type { ParticipantOption, QuestionInput, QuestionType, Template } from '../lib/api';
 
 interface OptionItem {
   id: string;
@@ -69,18 +69,18 @@ export const CreateSurveyPage = () => {
   const [deleteAfterExport, setDeleteAfterExport] = useState(false);
   const [questions, setQuestions] = useState<QuestionItem[]>([emptyQuestion()]);
   const [templates, setTemplates] = useState<Template[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employees, setEmployees] = useState<ParticipantOption[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.templates(), api.employees()])
+    Promise.all([api.templates(), api.participants()])
       .then(([templateList, employeeList]) => {
         const activeTemplates = templateList.filter((template) => template.status === 'ACTIVE');
         setTemplates(activeTemplates);
-        setEmployees(employeeList.filter((employee) => employee.active));
+        setEmployees(employeeList);
         const preselected = initialTemplateId
           ? activeTemplates.find((template) => template.id === initialTemplateId)
           : undefined;
@@ -285,7 +285,7 @@ export const CreateSurveyPage = () => {
                 <InputLabel>Оцениваемый сотрудник</InputLabel>
                 <Select label="Оцениваемый сотрудник" value={targetEmployeeId} onChange={(event) => setTargetEmployeeId(event.target.value)}>
                   {employees.map((employee) => (
-                    <MenuItem key={employee.id} value={employee.id}>{employee.fullName}</MenuItem>
+                    <MenuItem key={employee.id} value={employee.id}>{employee.fullName}{employee.department ? ` · ${employee.department}` : ''}</MenuItem>
                   ))}
                 </Select>
               </FormControl>

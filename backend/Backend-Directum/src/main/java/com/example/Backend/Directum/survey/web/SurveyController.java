@@ -47,7 +47,7 @@ public class SurveyController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('HR','MANAGER')")
+    @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
     public SurveyDtos.SurveyDto create(@Valid @RequestBody SurveyDtos.CreateSurveyRequest request,
                                        @AuthenticationPrincipal AuthenticatedUser user) {
@@ -55,7 +55,7 @@ public class SurveyController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('HR','MANAGER')")
+    @PreAuthorize("isAuthenticated()")
     public SurveyDtos.SurveyDto update(@PathVariable UUID id,
                                        @Valid @RequestBody SurveyDtos.UpdateSurveyRequest request,
                                        @AuthenticationPrincipal AuthenticatedUser user) {
@@ -63,7 +63,7 @@ public class SurveyController {
     }
 
     @PostMapping("/{id}/launch")
-    @PreAuthorize("hasAnyRole('HR','MANAGER')")
+    @PreAuthorize("isAuthenticated()")
     public SurveyDtos.LaunchResponse launch(@PathVariable UUID id,
                                             @RequestBody(required = false) SurveyDtos.LaunchRequest request,
                                             @AuthenticationPrincipal AuthenticatedUser user) {

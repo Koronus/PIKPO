@@ -2,6 +2,7 @@ package com.example.Backend.Directum.participation.service;
 
 import com.example.Backend.Directum.common.audit.AuditService;
 import com.example.Backend.Directum.common.error.ApiException;
+import com.example.Backend.Directum.common.domain.Role;
 import com.example.Backend.Directum.common.security.AuthenticatedUser;
 import com.example.Backend.Directum.participation.domain.EvaluatorCategory;
 import com.example.Backend.Directum.participation.domain.Invitation;
@@ -69,6 +70,9 @@ public class SurveyLaunchService {
         }
         List<SurveyDtos.ParticipantInput> requested = request == null || request.participants() == null
                 ? List.of() : request.participants();
+        if (actor.role() == Role.EMPLOYEE && requested.isEmpty()) {
+            throw ApiException.badRequest("Выберите хотя бы одного участника");
+        }
         List<InvitationService.ParticipantSpec> specs = resolveParticipants(survey, requested);
         if (specs.isEmpty()) {
             throw ApiException.badRequest("Не выбрано ни одного участника");
